@@ -501,11 +501,6 @@ html[data-layout="compact"] .brand-bar { display: flex; }
 .sidebar-header .app-logo { width: 2.875rem; height: auto; border-radius: 0; }
 .sidebar-header .brand-txt { gap: 0.1875rem; }
 .sidebar-foot { line-height: 1.4; }
-/* Заставка */
-.splash-brand { display: flex; flex-direction: column; align-items: center; gap: 0.625rem; margin-bottom: 1.5rem; }
-.splash-brand .logo-tile { width: 6rem; height: 4.75rem; border-radius: 1.5rem; }
-.splash-brand .app-logo { width: 4.5rem; }
-.splash-brand .ver-chip { font-size: 0.8125rem; background: color-mix(in oklab, var(--md-on-primary-container) 12%, transparent); color: var(--md-on-primary-container); }
 /* О приложении */
 .about-head { display: flex; align-items: center; gap: 0.875rem; margin-bottom: 0.75rem; }
 .about-head b { font-size: 1.25rem; font-weight: 500; }

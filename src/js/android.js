@@ -5,7 +5,7 @@
 // Выключается, если в системе включено «Уменьшить анимацию» (prefers-reduced-motion).
 (function () {
     const TARGETS = [
-        'button:not(.slider-thumb):not(.lb-btn):not(.x):not(.chip-x)', 'label.btn', '.theme-swatch', '.font-card', '.track-row', '.file-row', '.opt-row', 'summary', '.note-media button'
+        'button:not(.lb-btn):not(.x):not(.chip-x)', 'label.btn', '.theme-swatch', '.font-card', '.track-row', '.file-row', '.opt-row', 'summary', '.note-media button'
     ].join(',');
     const reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 

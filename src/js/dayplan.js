@@ -175,7 +175,7 @@ function renderWkNotify() {
 function wkTaskSheet(task, preset) {
     const isNew = !task; preset = preset || {};
     const day = preset.date || wkSel || todayKey();
-    const t = task || { text: '', note: '', times: [], mode: 'once', date: day, from: day, to: '', wd: [0, 1, 2, 3, 4], every: 2, notify: true, rateId: '' };
+    const t = task || { text: preset.text || '', note: '', times: preset.times || [], mode: preset.mode || 'once', date: day, from: day, to: '', wd: preset.wd && preset.wd.length ? preset.wd : [0, 1, 2, 3, 4], every: 2, notify: true, rateId: '' };
     let times = (t.times || []).slice(), mode = t.mode || 'once';
     const wd = new Set(t.wd && t.wd.length ? t.wd : [0, 1, 2, 3, 4]);
     const rates = wkList('rate');
@@ -229,6 +229,7 @@ function wkTaskSheet(task, preset) {
             if (isNew) dayplan.push(Object.assign({ id: uid('wt'), kind: 'task', done: {}, createdAt: Date.now(), author: authorName() }, rec));
             else Object.assign(task, rec);
             saveDayPlan(); renderDayPlan();
+            if (preset.onSave) setTimeout(preset.onSave, 0);
             toast(isNew ? 'Дело добавлено' : 'Сохранено');
             if (ts.length && rec.notify && !wkAsked && !wkNotifyOn() && typeof Notification !== 'undefined' && Notification.permission === 'default') { wkAsked = true; toast('Включить напоминания о делах?', { action: 'Включить', ms: 7000, onAction: wkNotifyAsk }); }
         }

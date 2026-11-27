@@ -7,7 +7,7 @@
 //   IndexedDB     — вложения: картинки, музыка, голосовые записи, файлы (база «ilife-media»).
 // =====================================================================================================
 
-const APP_VERSION = '2.10.0';
+const APP_VERSION = '2.11.0';
 
 // ---------- Хранилище настроек ----------
 const LS = {
@@ -23,7 +23,7 @@ const LS = {
     del(key) { try { localStorage.removeItem('ilife_' + key); } catch (e) {} }
 };
 
-const SETTINGS_DEFAULTS = { theme: 'android', font: 'google-sans-flex', scaleMode: 'manual', scale: 100, author: 'Александр', splash: true, lastTab: 'ideas' };
+const SETTINGS_DEFAULTS = { theme: 'android', font: 'google-sans-flex', scaleMode: 'manual', scale: 100, author: 'Александр', lastTab: 'messages' };
 const settings = Object.assign({}, SETTINGS_DEFAULTS, LS.get('settings', {}));
 function saveSettings() { if (typeof cloudLocalChanged === 'function') cloudLocalChanged(); LS.set('settings', settings); }
 function authorName() { return (settings.author || '').trim() || 'Александр'; }

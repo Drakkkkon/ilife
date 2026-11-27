@@ -166,9 +166,7 @@ function initZoom() {
 // ---------- Профиль ----------
 function initProfile() {
     const a = $('#profile-author'); a.value = authorName();
-    a.addEventListener('change', () => { settings.author = a.value.trim().slice(0, 30) || 'Александр'; a.value = settings.author; saveSettings(); updateSplashClock(); updateComposerMeta(); renderTodo(); toast('Имя автора: ' + settings.author); });
-    const s = $('#profile-splash'); s.checked = !!settings.splash;
-    s.addEventListener('change', () => { settings.splash = s.checked; saveSettings(); toast(s.checked ? 'Экран блокировки будет при запуске' : 'Экран блокировки выключен'); });
+    a.addEventListener('change', () => { settings.author = a.value.trim().slice(0, 30) || 'Александр'; a.value = settings.author; saveSettings(); updateComposerMeta(); renderTodo(); toast('Имя автора: ' + settings.author); });
 }
 
 // ---------- Данные: копия и восстановление ----------
@@ -183,7 +181,7 @@ async function backupData() {
         const media = [];
         const galIds = new Set(gallery.map(g => g.id).concat(videos.map(g => g.id), Array.from(gAllSongAudio())));   // фото, видео «Мое_совсек» и аудио песен в копию не входят: они большие и лежат на Google Диске
         for (const id of await BlobDB.ids()) { if (galIds.has(id)) continue; const rec = await BlobDB.get(id); if (rec) media.push({ id: rec.id, name: rec.name, type: rec.type, size: rec.size, data: await blobToBase64(rec.blob), thumb: rec.thumb ? await blobToBase64(rec.thumb) : null, thumbType: rec.thumb ? rec.thumb.type : null }); }
-        const data = { app: 'iLife', version: APP_VERSION, exportedAt: new Date().toISOString(), settings, ideas, todos, prices, movies, songs, scripts, dnd: dndGames, musicfav: musicFavs, meds, dayplan, diary, media };
+        const data = { app: 'iLife', version: APP_VERSION, exportedAt: new Date().toISOString(), settings, ideas, todos, prices, movies, songs, scripts, dnd: dndGames, musicfav: musicFavs, meds, dayplan, diary, chat: chatLog, media };
         const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
         const name = stampName('копия', 'json');
         const res = await deliverFile(blob, name);
@@ -208,6 +206,7 @@ async function restoreData(file) {
         if (Array.isArray(data.musicfav)) { musicFavs = data.musicfav; saveMusicFavs(); if (typeof muFavChanged === 'function') muFavChanged(); }
         if (Array.isArray(data.meds)) { meds = data.meds; saveMeds(); if (typeof medsAfterSync === 'function') medsAfterSync(); }   // раздел «Лекарства» (в копиях с 2.2.0)
         if (Array.isArray(data.dayplan)) { dayplan = data.dayplan; saveDayPlan(); renderDayPlan(); }   // «План на день» (с 2.7.0)
+        if (Array.isArray(data.chat)) { chatLog = data.chat; saveChat(); renderChat(); }
         if (Array.isArray(data.diary)) { diary = data.diary; saveDiary(); dyAfterSync(); }   // «Дневник» (с 2.7.0)
         saveIdeas(); saveTodos(); saveMovies(); IX.clear();
         renderIdeas(); renderTodo(); renderMovies(); renderSongs(); renderScripts(); renderDraft(); renderStorageInfo();

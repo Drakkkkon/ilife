@@ -85,7 +85,7 @@ function medPlanFormSheet(plan, preset) {
     const isNew = !plan; preset = preset || {};
     const from0 = preset.from || medSel || todayKey();
     const p = plan || { drug: preset.drug || '', dose: preset.dose || '', note: preset.note || '', times: medGuessTimes(preset.note || ''), from: from0, to: preset.days ? medDayAdd(from0, Math.max(1, +preset.days) - 1) : '', mode: 'daily', every: 2, wd: [0, 1, 2, 3, 4, 5, 6], notify: true };
-    let times = (p.times || []).slice(); if (!times.length) times = ['08:00'];
+    let times = ((isNew && preset.times) || p.times || []).slice(); if (!times.length) times = ['08:00'];
     let mode = p.mode || 'daily'; let wd = new Set(p.wd && p.wd.length ? p.wd : [0, 1, 2, 3, 4, 5, 6]);
     const node = document.createElement('div'); node.className = 'med-form';
     node.innerHTML =
@@ -140,6 +140,7 @@ function medPlanFormSheet(plan, preset) {
             if (isNew) meds.push(Object.assign({ id: uid('mp'), kind: 'plan', taken: {}, orderId: preset.orderId || '', drugId: preset.drugId || '', createdAt: Date.now(), author: authorName() }, rec));
             else Object.assign(plan, rec);
             saveMeds(); medScheduleChanged();
+            if (preset.onSave) setTimeout(preset.onSave, 0);
             if (isNew && preset.orderId) { renderMedOrders(); toast('«' + drug + '» добавлено в график', { action: 'Открыть', onAction: () => showTab('med-schedule') }); }
             else toast(isNew ? '«' + drug + '» добавлено в график' : 'Сохранено');
             if (rec.notify && medNotifySupported() && Notification.permission === 'default') medNotifyAsk();

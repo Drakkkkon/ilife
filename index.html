@@ -40,27 +40,6 @@
 </head>
 <body>
 
-    <!-- ЗАСТАВКА (экран блокировки): часы и погода Алматы, ползунок «разблокируйте» -->
-    <div id="splash-screen" class="splash-screen">
-        <div class="splash-content">
-            <!-- Логотип и версия: нажатие на версию открывает «Настройки → О приложении → Журнал изменений» -->
-            <div class="splash-brand">
-                <span class="logo-tile"><img class="app-logo" src="images/logo.png" alt="iLife"></span>
-                <button type="button" class="ver-chip" data-goto-changelog title="Что нового — журнал изменений"><span>версия</span> <span class="app-ver">2.3.0</span><i data-i="chevron_right"></i></button>
-            </div>
-            <h1 id="splash-greeting" style="font-size:24px;font-weight:400">Здравствуйте!</h1>
-            <div class="splash-center">
-                <div id="splash-time">00:00</div>
-                <div id="splash-date">&nbsp;</div>
-                <div id="splash-weather"><i data-i="thermostat"></i><span>Алматы: загружаем погоду…</span></div>
-            </div>
-        </div>
-        <div class="slider-container" id="slider-container" role="slider" aria-label="Проведите вправо, чтобы разблокировать" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
-            <div class="slider-track"><span class="slider-text">разблокируйте</span></div>
-            <div class="slider-thumb" id="slider-thumb"><i data-i="chevron_right"></i></div>
-        </div>
-    </div>
-
     <div class="app-wrapper" id="app">
 
         <!-- Боковая панель (ПК, планшет) -->
@@ -74,6 +53,7 @@
             </div>
             <!-- Главное меню (с 2.7.0): шесть разделов; «Заметки», «Медиа», «Дневник», «ДНД» и «Лекарства» открывают своё меню с кнопкой «Назад» (js/app.js → navSync) -->
             <nav class="sidebar-nav main-nav">
+                <button type="button" data-tab="messages"><i data-i="forum"></i><span>Сообщения</span></button>
                 <button type="button" data-group-open="notes"><i data-i="sticky_note"></i><span>Заметки</span><i data-i="chevron_right" class="nav-go"></i></button>
                 <button type="button" data-group-open="media"><i data-i="perm_media"></i><span>Медиа</span><i data-i="chevron_right" class="nav-go"></i></button>
                 <button type="button" data-group-open="day"><i data-i="today"></i><span>Мой день</span><i data-i="chevron_right" class="nav-go"></i></button>
@@ -143,6 +123,20 @@
 
         <div class="main-wrapper">
         <main>
+
+            <!-- ===================== СООБЩЕНИЯ (js/chat.js) ===================== -->
+            <section id="messages" class="tab" data-tab="messages">
+                <header class="chat-head">
+                    <span class="logo-tile"><img class="app-logo" src="images/logo.png" alt="iLife"></span>
+                    <div><h1>Сообщения</h1><button type="button" class="ver-chip" data-goto-changelog title="Что нового — журнал изменений"><span>версия</span> <span class="app-ver">2.11.0</span><i data-i="chevron_right"></i></button></div>
+                </header>
+                <div class="chat-list" id="chat-list" aria-live="polite"></div>
+                <div class="chat-bar">
+                    <button type="button" class="icon-btn" id="chat-plus" title="Добавить вручную" aria-label="Добавить вручную"><i data-i="add"></i></button>
+                    <textarea id="chat-input" rows="1" placeholder="Сообщение" aria-label="Сообщение"></textarea>
+                    <button type="button" class="icon-btn" id="chat-send" aria-label="Отправить" disabled><i data-i="send_msg"></i></button>
+                </div>
+            </section>
 
             <!-- ===================== ИДЕИ ===================== -->
             <section id="ideas" class="tab" data-tab="ideas">
@@ -1161,8 +1155,18 @@
                     <div class="card-body">
                         <label class="field-label" for="profile-author">Автор записей</label>
                         <input type="text" id="profile-author" maxlength="30" autocomplete="name" placeholder="Александр">
-                        <p class="hint" style="margin:6px 4px 10px">Имя ставится под каждой новой идеей и делом, в приветствии и в названии PDF. У прежних записей имя остаётся прежним.</p>
-                        <div class="switch-row"><div class="tx"><b>Экран блокировки при запуске</b><span class="sub">Часы и погода Алматы, ползунок «разблокируйте»</span></div><input type="checkbox" class="switch" id="profile-splash" aria-label="Экран блокировки при запуске"></div>
+                        <p class="hint" style="margin:6px 4px 10px">Имя ставится под каждой новой идеей и делом и в названии PDF. У прежних записей имя остаётся прежним.</p>
+                    </div>
+                </div>
+
+                <!-- Уведомления приложения Android (виден только внутри APK, js/native.js) -->
+                <div class="card" id="apk-card" hidden>
+                    <h3 class="card-title"><span class="ico"><i data-i="notifications"></i></span><span class="ttl">Уведомления</span><span class="count" id="apk-badge"></span>
+                        <button type="button" class="icon-btn card-toggle" aria-label="Свернуть или развернуть блок"><i data-i="expand_less"></i></button></h3>
+                    <div class="card-body">
+                        <p class="hint" id="apk-state"></p>
+                        <div class="btn-group" style="margin-top:0.5rem"><button type="button" class="btn btn-primary" id="apk-allow">Разрешить</button><button type="button" class="btn" id="apk-test">Проверить</button><button type="button" class="btn" id="apk-settings">Настройки Android</button></div>
+                        <p class="instr-row"><button type="button" class="linkbtn instr-link" data-instr="instr-apk"><i data-i="help"></i>Приложение для Android — инструкция</button></p>
                     </div>
                 </div>
 
@@ -1195,6 +1199,15 @@
 
                         <div id="changelog" class="changelog">
                         <h4 class="cl-head"><i data-i="history"></i>Журнал изменений</h4>
+                        <div class="cl-version">
+                            <h4>2.11.0 <span class="cl-tag">Сообщения и приложение Android</span></h4>
+                            <ul>
+                                <li><b>Новый пункт «Сообщения»</b> — чат: напишите что угодно, iLife предложит, куда это добавить (Покупки, Дела, Мой день, Лекарства, Идеи, Дневник, Кино, Сценарии). Кнопка «+» и «Другое…» — выбрать пункт вручную.</li>
+                                <li>Напоминания о лекарствах, делах «Моего дня» и делах со сроком приходят в этот же чат, с кнопками «Принял» / «Сделано».</li>
+                                <li><b>Приложение для Android</b> с системными уведомлениями, которые приходят и при закрытом приложении.</li>
+                                <li>Экран приветствия с часами, погодой и свайпом убран.</li>
+                            </ul>
+                        </div>
                         <div class="cl-version">
                             <h4>2.10.0 <span class="cl-tag">Раздел «Мой день»: дела, стоимость работы, календарь</span></h4>
                             <ul>
@@ -1795,6 +1808,18 @@
                                 <p class="hint">Рисунки эмодзи у Miro и у вашего устройства могут отличаться, поэтому похожие значки (например, разные лица) иногда путаются. Цвета и места сохраняются, а отдельные клетки легко поправить кистью.</p>
                             </div>
                         </details>
+                        <details class="fold" id="instr-apk">
+                            <summary><i data-i="help"></i>Приложение для Android и уведомления</summary>
+                            <div class="fold-body">
+                                <ol class="steps">
+                                    <li>Скачайте архив с пометкой Android на <a href="https://drakkkkon.github.io/maymani/ilife.html" target="_blank" rel="noopener">странице iLife в «Мое_сайты»</a>, распакуйте и откройте файл .apk, разрешите установку из этого источника.</li>
+                                    <li>При первом запуске разрешите уведомления. Лекарства, дела «Моего дня» и дела со сроком придут в системные уведомления и в «Сообщения».</li>
+                                    <li>Данные браузера в приложение сами не переносятся: войдите в общий аккаунт или восстановите резервную копию.</li>
+                                    <li>Если уведомления опаздывают: «Настройки Android» → батарея → «Без ограничений».</li>
+                                    <li>Вход Google (Google Диск) и вход Spotify внутри приложения не работают — для них откройте iLife в Chrome.</li>
+                                </ol>
+                            </div>
+                        </details>
                         <details class="fold" id="instr-med-notify">
                             <summary><i data-i="help"></i>Лекарства: как работают напоминания о приёме</summary>
                             <div class="fold-body">
@@ -1878,6 +1903,7 @@
 
         <!-- Нижняя навигация (телефон) -->
         <nav class="mobile-nav main-nav" aria-label="Разделы">
+            <button type="button" data-tab="messages"><span class="pill"><i data-i="forum"></i></span><span>Сообщения</span></button>
             <button type="button" data-group-open="notes"><span class="pill"><i data-i="sticky_note"></i></span><span>Заметки</span></button>
             <button type="button" data-group-open="media"><span class="pill"><i data-i="perm_media"></i></span><span>Медиа</span></button>
             <button type="button" data-group-open="day"><span class="pill"><i data-i="today"></i></span><span>Мой день</span></button>
@@ -1948,7 +1974,6 @@
     <script src="js/pdf-fonts.js"></script>
     <script src="js/android.js"></script>
     <script src="js/media.js"></script>
-    <script src="js/splash.js"></script>
     <script src="js/spotify.js"></script>
     <script src="js/youtube.js"></script>
     <script src="js/ideas.js"></script>
@@ -1985,6 +2010,8 @@
     <script src="js/diary.js"></script>
     <script src="js/comics.js"></script>
     <script src="js/config.js"></script>
+    <script src="js/chat.js"></script>
+    <script src="js/native.js"></script>
     <script src="js/gdrive.js"></script>
     <script src="js/musictags.js"></script>
     <script src="js/music.js"></script>

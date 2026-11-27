@@ -4,7 +4,7 @@
 // служебный воркер (работа без сети).
 // =====================================================================================================
 
-const TABS = ['ideas', 'todo', 'movies', 'music', 'scripts', 'sovsek', 'settings', 'diary', 'diary-shelf', 'comics', 'day-plan', 'day-cal', 'dnd-games', 'dnd-builder', 'dnd-chars', 'dnd-visual', 'dnd-plot', 'dnd-settings', 'med-rx', 'med-orders', 'med-schedule', 'med-mood'];   // с 2.0.0 — страницы раздела «ДНД» (js/dnd.js), с 2.2.0 — раздела «Лекарства» (js/meds.js)
+const TABS = ['messages', 'ideas', 'todo', 'movies', 'music', 'scripts', 'sovsek', 'settings', 'diary', 'diary-shelf', 'comics', 'day-plan', 'day-cal', 'dnd-games', 'dnd-builder', 'dnd-chars', 'dnd-visual', 'dnd-plot', 'dnd-settings', 'med-rx', 'med-orders', 'med-schedule', 'med-mood'];   // с 2.0.0 — страницы раздела «ДНД» (js/dnd.js), с 2.2.0 — раздела «Лекарства» (js/meds.js)
 // Меню с 2.7.0: главное — «Заметки», «Медиа», «Дневник», «ДНД», «Лекарства», «Настройки». Каждый раздел (кроме «Настроек»)
 // открывает своё меню с кнопкой «Назад»; «Назад» возвращает главное меню, а открытая страница остаётся (html[data-nav]).
 const NAV_GROUPS = {
@@ -37,10 +37,10 @@ let hashTab = null;   // вкладка, адрес которой (#id) ещё 
 function syncHash(id) { try { history.replaceState(null, '', location.pathname + location.search + '#' + id); } catch (e) {} }
 window.addEventListener('load', () => setTimeout(() => { if (hashTab) { syncHash(hashTab); hashTab = null; } }, 0));
 function showTab(id) {
-    if (!TABS.includes(id)) id = 'ideas';
+    if (!TABS.includes(id)) id = 'messages';
     $$('.tab').forEach(t => t.classList.toggle('is-active', t.id === id));
     $$('[data-tab]').forEach(b => { if (b.tagName === 'BUTTON') { const on = b.dataset.tab === id; b.classList.toggle('active', on); b.setAttribute('aria-current', on ? 'page' : 'false'); } });
-    $('#fab').classList.toggle('is-hidden', id === 'settings' || id === 'sovsek' || id === 'scripts' || id === 'music' || id.startsWith('dnd-') || id.startsWith('med-') || id.startsWith('diary') || id === 'comics' || id.startsWith('day-'));
+    $('#fab').classList.toggle('is-hidden', id === 'messages' || id === 'settings' || id === 'sovsek' || id === 'scripts' || id === 'music' || id.startsWith('dnd-') || id.startsWith('med-') || id.startsWith('diary') || id === 'comics' || id.startsWith('day-'));
     if (typeof dndNavSync === 'function') dndNavSync(id);   // меню: главное или меню «ДНД» с кнопкой «Назад»
     if (typeof medNavSync === 'function') medNavSync(id);   // …или меню «Лекарства»
     navSync(id);   // с 2.7.0 — общий для всех разделов
@@ -48,6 +48,7 @@ function showTab(id) {
     if (document.readyState === 'complete') syncHash(id); else hashTab = id;   // пока страница грузится, адрес не трогаем: иначе Chrome «прокручивает к якорю» #id и сдвигает верх страницы
     window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
     if (id === 'settings') { renderStorageInfo(); renderSpotifyCard(); renderYoutubeCard(); renderTelegramCard(); renderGoogleCard(); renderMoviesCard(); if (googleClientId() && !gisReady()) loadGis(); }
+    if (id === 'messages') chatTabOpened(); else if (typeof chatBadge === 'function') chatBadge();
     if (id === 'ideas') renderTelegramBlock();
     if (id === 'movies') renderMovies();
     if (id === 'music') musicTabOpened();
@@ -63,8 +64,6 @@ function showTab(id) {
 
 // Нажатие на версию (рядом с логотипом): открыть «Настройки → О приложении → Журнал изменений»
 function goToChangelog() {
-    const splash = $('#splash-screen');
-    if (splash && !splash.classList.contains('is-gone') && typeof proceedFromSplash === 'function') proceedFromSplash();
     showTab('settings');
     const card = $('#about-card');
     if (card && card.classList.contains('is-collapsed')) { card.classList.remove('is-collapsed'); collapsedCards.delete('about-card'); LS.set('collapsed', Array.from(collapsedCards)); }
@@ -111,17 +110,16 @@ function initNav() {
         const i = e.target.closest('[data-instr]'), c = e.target.closest('[data-card]'), m = e.target.closest('[data-goto-music]'), x = e.target.closest('[data-goto-xb]'), tc = e.target.closest('[data-tabcard]');
         if (tc) { const parts = tc.dataset.tabcard.split('|'); showTab(parts[0]); setTimeout(() => gotoCard(parts[1]), 140); } else if (i) openInstruction(i.dataset.instr); else if (c) gotoCard(c.dataset.card); else if (m) showTab('music'); else if (x) { showTab('sovsek'); setTimeout(() => gotoCard('xb-card'), 120); }
     });
-    // версия рядом с логотипом (главная, заставка, боковая панель) → журнал изменений
+    // версия рядом с логотипом (главная, боковая панель) → журнал изменений
     document.addEventListener('click', e => { const v = e.target.closest('[data-goto-changelog]'); if (v) { e.preventDefault(); goToChangelog(); } });
     $$('.app-ver').forEach(e => { e.textContent = APP_VERSION; });
 }
 
 async function bootstrap() {
     hydrateIcons();
-    // Возврат со страницы входа Spotify (?code=…) — заставку пропускаем, открываем «Настройки»
+    // Возврат со страницы входа Spotify (?code=…) — открываем «Настройки»
     const spReturn = /[?&](code|error)=/.test(location.search) && !!LS.get('sp_auth', null);
     const wantChangelog = (location.hash || '') === '#changelog';
-    initSplash(!settings.splash || spReturn || wantChangelog);
     initNav();
     initIdeas();
     initYoutube();
@@ -140,9 +138,11 @@ async function bootstrap() {
     if (typeof initComics === 'function') initComics();
     $$('[data-group-open]').forEach(b => { if (!b.hasAttribute('data-dnd-open') && !b.hasAttribute('data-med-open')) b.addEventListener('click', () => navOpenGroup(b.dataset.groupOpen)); });
     $$('[data-nav-back]').forEach(b => b.addEventListener('click', navShowMain));
+    initChat();
     initSettings();
     initCloud();
     initAccount();   // 2.8.0: общий аккаунт для всех моих сайтов
+    initNative();
     let start = (location.hash || '').replace('#', '');
     if (!TABS.includes(start)) start = settings.lastTab;
     if (spReturn) { await spotifyHandleRedirect(); start = 'settings'; renderSpotifyCard(); }
