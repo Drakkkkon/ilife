@@ -4,13 +4,13 @@
 // служебный воркер (работа без сети).
 // =====================================================================================================
 
-const TABS = ['messages', 'ideas', 'todo', 'movies', 'music', 'scripts', 'sovsek', 'settings', 'diary', 'diary-shelf', 'comics', 'day-plan', 'day-cal', 'dnd-games', 'dnd-builder', 'dnd-chars', 'dnd-visual', 'dnd-plot', 'dnd-settings', 'med-rx', 'med-orders', 'med-schedule', 'med-mood'];   // с 2.0.0 — страницы раздела «ДНД» (js/dnd.js), с 2.2.0 — раздела «Лекарства» (js/meds.js)
+const TABS = ['messages', 'ideas', 'todo', 'movies', 'music', 'scripts', 'sovsek', 'settings', 'diary', 'diary-shelf', 'comics', 'day-plan', 'day-cal', 'day-habits', 'day-people', 'day-stats', 'dnd-games', 'dnd-builder', 'dnd-chars', 'dnd-visual', 'dnd-plot', 'dnd-settings', 'med-rx', 'med-orders', 'med-schedule', 'med-mood'];   // с 2.0.0 — страницы раздела «ДНД» (js/dnd.js), с 2.2.0 — раздела «Лекарства» (js/meds.js)
 // Меню с 2.7.0: главное — «Заметки», «Медиа», «Дневник», «ДНД», «Лекарства», «Настройки». Каждый раздел (кроме «Настроек»)
 // открывает своё меню с кнопкой «Назад»; «Назад» возвращает главное меню, а открытая страница остаётся (html[data-nav]).
 const NAV_GROUPS = {
     notes: ['ideas', 'todo'],
     media: ['movies', 'music', 'scripts', 'sovsek'],
-    day: ['day-plan', 'day-cal'],   // с 2.10.0: «Мой день» — дела, стоимость работы, календарь (js/dayplan.js)
+    day: ['day-plan', 'day-cal', 'day-habits', 'day-people', 'day-stats'],   // с 2.10.0: «Мой день» — дела, стоимость работы, календарь (js/dayplan.js)
     diary: ['diary', 'diary-shelf'],
     comics: ['comics'],   // с 2.9.0: страницы раздела переключает меню iLife внутри встроенной программы (js/comics.js)
     dnd: ['dnd-games', 'dnd-builder', 'dnd-chars', 'dnd-visual', 'dnd-plot', 'dnd-settings'],
@@ -60,6 +60,7 @@ function showTab(id) {
     if (id.startsWith('diary') && typeof diaryTabOpened === 'function') diaryTabOpened(id);
     if (id === 'comics' && typeof comicsTabOpened === 'function') comicsTabOpened(); else document.documentElement.removeAttribute('data-cx-reader');
     if (id.startsWith('day-') && typeof dayTabOpened === 'function') dayTabOpened(id);
+    if (typeof extraTabOpened === 'function') { extraTabOpened(id); lkGate(id); }   // 2.13.0: привычки, даты, итоги и замок
 }
 
 // Нажатие на версию (рядом с логотипом): открыть «Настройки → О приложении → Журнал изменений»
@@ -138,6 +139,7 @@ async function bootstrap() {
     if (typeof initComics === 'function') initComics();
     $$('[data-group-open]').forEach(b => { if (!b.hasAttribute('data-dnd-open') && !b.hasAttribute('data-med-open')) b.addEventListener('click', () => navOpenGroup(b.dataset.groupOpen)); });
     $$('[data-nav-back]').forEach(b => b.addEventListener('click', navShowMain));
+    if (typeof initExtra === 'function') initExtra();
     initChat();
     initSettings();
     initCloud();

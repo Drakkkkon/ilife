@@ -53,6 +53,7 @@ const G_LISTS = [
     { key: 'meds', get: () => meds, set: v => { meds = v; } },
     { key: 'chat', get: () => chatLog, set: v => { chatLog = v; } },   // «Сообщения» (2.11.0)
     { key: 'dayplan', get: () => dayplan, set: v => { dayplan = v; } },   // «Дела → План на день» (2.7.0)
+    { key: 'extra', get: () => extra, set: v => { extra = v; } },   // привычки и отметки, люди и даты (2.13.0)
     { key: 'diary', get: () => diary, set: v => { diary = v; } }   // «Дневник» (2.7.0): запись дня, фото и видео   // раздел «Лекарства» (2.2.0): рецепты и диагнозы, назначения врача, график приёма — одна база
 ];
 // Две страницы «Мое_совсек»: где лежат оригиналы и какие отметки «уже на Диске» хранятся на этом устройстве
@@ -349,6 +350,7 @@ function gLegacyStamp() {
     meds.forEach(x => { if (x && !x.updatedAt) x.updatedAt = x.createdAt || 1; });
     dayplan.forEach(x => { if (x && !x.updatedAt) x.updatedAt = x.createdAt || 1; });
     diary.forEach(x => { if (x && !x.updatedAt) x.updatedAt = x.createdAt || 1; });
+    extra.forEach(x => { if (x && !x.updatedAt) x.updatedAt = x.createdAt || 1; });
     chatLog.forEach(x => { if (x && !x.updatedAt) x.updatedAt = x.at || 1; });
     // ключи, введённые до появления синхронизации ключей: ставим им время, чтобы они ушли на Диск (пустые и «по умолчанию» не трогаем)
     const meta = gMetaGet(), cur = gKeysObj(); let ch = false;
@@ -394,7 +396,7 @@ function cloudLocalChanged() {
 function gLocalSnapshot() {
     const meta = gMetaGet();
     const snap = { app: 'ilife', format: 1, appVersion: APP_VERSION, savedAt: Date.now(),
-        ideas, todos, prices, movies, gallery, videos, songs, scripts, dnd: dndGames, musicfav: musicFavs, meds, dayplan, diary, chat: chatLog, scalars: gScalars(), scalarsAt: meta.scalarsAt, deleted: meta.deleted };
+        ideas, todos, prices, movies, gallery, videos, songs, scripts, dnd: dndGames, musicfav: musicFavs, meds, dayplan, diary, extra, chat: chatLog, scalars: gScalars(), scalarsAt: meta.scalarsAt, deleted: meta.deleted };
     if (gCfg().keys) { snap.keys = gKeysObj(); snap.keysAt = meta.keysAt; }   // выключатель «Ключи тоже на Диск»
     return snap;
 }
@@ -455,14 +457,14 @@ async function gApply(merged) {
     gApplying = true;
     try {
         const oldRefs = gAllMediaRefs(), oldGal = new Set(gallery.map(g => g.id).concat(videos.map(g => g.id))), oldAudio = gAllSongAudio();
-        songs = Array.isArray(merged.songs) ? merged.songs : []; scripts = Array.isArray(merged.scripts) ? merged.scripts : []; dndGames = Array.isArray(merged.dnd) ? merged.dnd : []; musicFavs = Array.isArray(merged.musicfav) ? merged.musicfav : []; meds = Array.isArray(merged.meds) ? merged.meds : []; if (Array.isArray(merged.dayplan)) dayplan = merged.dayplan; if (Array.isArray(merged.diary)) diary = merged.diary; if (Array.isArray(merged.chat)) chatLog = merged.chat;
+        songs = Array.isArray(merged.songs) ? merged.songs : []; scripts = Array.isArray(merged.scripts) ? merged.scripts : []; dndGames = Array.isArray(merged.dnd) ? merged.dnd : []; musicFavs = Array.isArray(merged.musicfav) ? merged.musicfav : []; meds = Array.isArray(merged.meds) ? merged.meds : []; if (Array.isArray(merged.dayplan)) dayplan = merged.dayplan; if (Array.isArray(merged.diary)) diary = merged.diary; if (Array.isArray(merged.chat)) chatLog = merged.chat; if (Array.isArray(merged.extra)) extra = merged.extra;
         ideas = merged.ideas; todos = merged.todos; prices = merged.prices; movies = merged.movies || []; gallery = Array.isArray(merged.gallery) ? merged.gallery : []; videos = Array.isArray(merged.videos) ? merged.videos : [];
         const sc = merged.scalars || {};
         if (sc.author && sc.author !== settings.author) settings.author = String(sc.author).slice(0, 30);
         if (sc.theme && sc.theme !== settings.theme && PALETTES.some(p => p.id === sc.theme)) applyTheme(sc.theme);
         if (sc.font && sc.font !== settings.font && FONTS.some(f => f.id === sc.font)) applyFont(sc.font);
         if (Array.isArray(sc.cats) && typeof ideaCatsApply === 'function') ideaCatsApply(sc.cats);
-        LS.set('settings', settings); LS.set('ideas', ideas); LS.set('todos', todos); LS.set('prices', prices); LS.set('movies', movies); LS.set('gallery', gallery); LS.set('videos', videos); LS.set('songs', songs); LS.set('scripts', scripts); LS.set('dnd_games', dndGames); LS.set('musicfav', musicFavs); LS.set('meds', meds); LS.set('dayplan', dayplan); LS.set('diary', diary); LS.set('chat', chatLog);
+        LS.set('settings', settings); LS.set('ideas', ideas); LS.set('todos', todos); LS.set('prices', prices); LS.set('movies', movies); LS.set('gallery', gallery); LS.set('videos', videos); LS.set('songs', songs); LS.set('scripts', scripts); LS.set('dnd_games', dndGames); LS.set('musicfav', musicFavs); LS.set('meds', meds); LS.set('dayplan', dayplan); LS.set('diary', diary); LS.set('chat', chatLog); LS.set('extra', extra);
         // ключи: берём с Диска только если синхронизация ключей включена (иначе метки времени остаются своими)
         const metaNow = gMetaGet(); let keysChanged = false, keysAt = metaNow.keysAt;
         if (gCfg().keys && merged.keys) { keysChanged = gApplyKeys(merged.keys); keysAt = gKeysAtNorm(merged.keysAt); }
@@ -485,6 +487,7 @@ async function gApply(merged) {
         if (typeof renderDayPlan === 'function') renderDayPlan();
         if (typeof dyAfterSync === 'function') dyAfterSync();
         if (typeof renderChat === 'function') renderChat();
+        if (typeof extraAfterSync === 'function') extraAfterSync();
         if (keysChanged) {
             try {
                 if (typeof renderMoviesCard === 'function') renderMoviesCard(); if (typeof renderSpotifyCard === 'function' && $('#sp-client')) renderSpotifyCard();

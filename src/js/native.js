@@ -88,7 +88,7 @@ function nativeTakeDone() {
 function nativeSync() {
     if (!NATIVE) return;
     nativeTakeDone();
-    const on = { med: LS.get('med_notify', true) !== false, plan: LS.get('dp_notify', true) !== false, todo: true };
+    const on = { med: LS.get('med_notify', true) !== false, plan: LS.get('dp_notify', true) !== false, todo: true, date: true };
     const list = [], now = Date.now();
     for (let i = -1; i < 14; i++) {
         const day = todayKey(i), groups = new Map();
@@ -97,7 +97,7 @@ function nativeSync() {
             const at = keyToMs(day) + (medMin(x.time) - 720) * 60000;   // keyToMs — полдень по Алматы
             if (at < now - 7200000) return;
             const id = x.type + '-' + day + '-' + x.time;
-            if (!groups.has(id)) groups.set(id, { id, at, type: x.type, title: x.title + ' · ' + x.time, body: [], keys: [], action: x.type === 'med' ? 'Принял' : 'Сделано' });
+            if (!groups.has(id)) groups.set(id, { id, at, type: x.type, title: x.title + ' · ' + x.time, body: [], keys: [], action: x.type === 'med' ? 'Принял' : x.type === 'date' ? 'Понятно' : 'Сделано' });
             const g = groups.get(id); g.body.push(x.line); g.keys.push(x.key);
         });
         groups.forEach(g => { g.body = g.body.join('\n'); list.push(g); });

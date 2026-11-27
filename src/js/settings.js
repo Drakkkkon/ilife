@@ -170,21 +170,34 @@ function initProfile() {
 }
 
 // ---------- Данные: копия и восстановление ----------
+const BACKUP_OLD_MS = 30 * 86400000;
+// Раз в неделю напоминаем о копии, если она старше месяца (или её не было) и синхронизация с Google не подключена
+function backupRemind() {
+    const now = Date.now(), at = LS.get('backup_at', 0);
+    if (googleInfo().user || now - at < BACKUP_OLD_MS || now - LS.get('backup_nag', 0) < 7 * 86400000) return;
+    if (ideas.length + diary.length + todos.length < 10) return;
+    LS.set('backup_nag', now);
+    toast('Давно не было резервной копии', { action: 'Сохранить', ms: 9000, onAction: backupData });
+}
 async function renderStorageInfo() {
     let text = 'Идей: ' + ideas.length + ' · дел и покупок: ' + todos.length + ' · фильмов: ' + movies.length + (gallery.length ? ' · фото и GIF: ' + gallery.length : '') + (videos.length ? ' · видео: ' + videos.length : '') + (songs.length ? ' · песен: ' + songs.length : '') + (scripts.length ? ' · сценариев: ' + scripts.length : '') + (dndGames.length ? ' · игр ДНД: ' + dndGames.length : '') + (meds.length ? ' · записей в «Лекарствах»: ' + meds.length : '') + (diary.length ? ' · дней в «Дневнике»: ' + diary.length : '') + (dayplan.length ? ' · дел в «Плане на день»: ' + dayplan.length : '') + (musicFavs.length ? ' · в избранной музыке: ' + musicFavs.length : '');
     try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); if (e && e.usage != null) text += ' · занято на устройстве: ' + fmtBytes(e.usage); } } catch (e) {}
     $('#data-info').textContent = text;
+    const at = LS.get('backup_at', 0);
+    $('#data-last').textContent = at ? 'Последняя копия: ' + fmtDateTime(at) + (Date.now() - at > BACKUP_OLD_MS ? ' — пора сделать новую.' : '.') : 'Копию на этом устройстве ещё не сохраняли.';
 }
 async function backupData() {
+    if (!(await lkAsk())) return;   // в копии есть дневник — при включённом замке спрашиваем код
     const btn = $('#data-backup'); btn.disabled = true;
     try {
         const media = [];
         const galIds = new Set(gallery.map(g => g.id).concat(videos.map(g => g.id), Array.from(gAllSongAudio())));   // фото, видео «Мое_совсек» и аудио песен в копию не входят: они большие и лежат на Google Диске
-        for (const id of await BlobDB.ids()) { if (galIds.has(id)) continue; const rec = await BlobDB.get(id); if (rec) media.push({ id: rec.id, name: rec.name, type: rec.type, size: rec.size, data: await blobToBase64(rec.blob), thumb: rec.thumb ? await blobToBase64(rec.thumb) : null, thumbType: rec.thumb ? rec.thumb.type : null }); }
-        const data = { app: 'iLife', version: APP_VERSION, exportedAt: new Date().toISOString(), settings, ideas, todos, prices, movies, songs, scripts, dnd: dndGames, musicfav: musicFavs, meds, dayplan, diary, chat: chatLog, media };
+        for (const id of await BlobDB.ids()) { if (galIds.has(id)) continue; const rec = await BlobDB.get(id); if (rec && (rec.blob || rec.thumb)) media.push({ id: rec.id, name: rec.name, type: rec.type, size: rec.size, data: rec.blob ? await blobToBase64(rec.blob) : null, thumb: rec.thumb ? await blobToBase64(rec.thumb) : null, thumbType: rec.thumb ? rec.thumb.type : null }); }
+        const data = { app: 'iLife', version: APP_VERSION, exportedAt: new Date().toISOString(), settings, ideas, todos, prices, movies, songs, scripts, dnd: dndGames, musicfav: musicFavs, meds, dayplan, diary, extra, chat: chatLog, media };
         const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
         const name = stampName('копия', 'json');
         const res = await deliverFile(blob, name);
+        if (res !== 'unsupported') { LS.set('backup_at', Date.now()); renderStorageInfo(); }
         toast(res === 'unsupported' ? 'В этом приложении сохранить файл нельзя — откройте iLife в браузере' : res === 'shared' ? 'Копия готова — выберите, куда её отправить' : 'Копия сохранена: ' + name);
     } catch (e) { console.error(e); toast('Не удалось собрать копию'); } finally { btn.disabled = false; }
 }
@@ -198,7 +211,7 @@ async function restoreData(file) {
     try {
         const galIds = new Set(gallery.map(g => g.id).concat(videos.map(g => g.id), Array.from(gAllSongAudio()), (Array.isArray(data.songs) ? data.songs : []).map(x => x && x.audioId).filter(Boolean), Array.isArray(data.meds) ? [] : Array.from(mediaRefs(meds)), Array.isArray(data.diary) ? [] : Array.from(mediaRefs(diary))));   // фото, видео «Мое_совсек» и аудио песен (нынешних и из копии) остаются на месте
         for (const id of await BlobDB.ids()) if (!galIds.has(id)) await BlobDB.del(id);
-        for (const m of data.media || []) await BlobDB.put({ id: m.id, name: m.name, type: m.type, size: m.size, blob: b64ToBlob(m.data, m.type), thumb: m.thumb ? b64ToBlob(m.thumb, m.thumbType) : null });
+        for (const m of data.media || []) await BlobDB.put({ id: m.id, name: m.name, type: m.type, size: m.size, blob: m.data ? b64ToBlob(m.data, m.type) : null, thumb: m.thumb ? b64ToBlob(m.thumb, m.thumbType) : null });
         ideas = data.ideas; todos = data.todos || []; prices = data.prices || []; movies = Array.isArray(data.movies) ? data.movies : [];
         if (Array.isArray(data.songs)) { songs = data.songs; saveSongs(); }
         if (Array.isArray(data.scripts)) { scripts = data.scripts; saveScripts(); }
@@ -208,6 +221,12 @@ async function restoreData(file) {
         if (Array.isArray(data.dayplan)) { dayplan = data.dayplan; saveDayPlan(); renderDayPlan(); }   // «План на день» (с 2.7.0)
         if (Array.isArray(data.chat)) { chatLog = data.chat; saveChat(); renderChat(); }
         if (Array.isArray(data.diary)) { diary = data.diary; saveDiary(); dyAfterSync(); }   // «Дневник» (с 2.7.0)
+        if (Array.isArray(data.extra)) { extra = data.extra; saveExtra(); extraAfterSync(); }   // привычки и даты (в копиях с 2.13.0)
+        const st = data.settings || {};   // оформление и имя автора
+        if (typeof st.author === 'string' && st.author) { settings.author = st.author.slice(0, 30); $('#profile-author').value = authorName(); }
+        if (PALETTES.some(p => p.id === st.theme)) applyTheme(st.theme);
+        if (FONTS.some(f => f.id === st.font)) applyFont(st.font);
+        saveSettings(); renderThemes();
         saveIdeas(); saveTodos(); saveMovies(); IX.clear();
         renderIdeas(); renderTodo(); renderMovies(); renderSongs(); renderScripts(); renderDraft(); renderStorageInfo();
         toast('Данные восстановлены из копии');
@@ -219,6 +238,7 @@ function initData() {
     $('#data-restore').addEventListener('click', () => { inp.value = ''; inp.click(); });
     inp.addEventListener('change', () => { if (inp.files[0]) restoreData(inp.files[0]); });
     renderStorageInfo();
+    setTimeout(backupRemind, 6000);
 }
 
 function initSettings() { initGoogleCard(); initSpotifyCard(); initLook(); initZoom(); initProfile(); initData(); }
