@@ -1161,11 +1161,12 @@
 
                 <!-- Уведомления приложения Android (виден только внутри APK, js/native.js) -->
                 <div class="card" id="apk-card" hidden>
-                    <h3 class="card-title"><span class="ico"><i data-i="notifications"></i></span><span class="ttl">Уведомления</span><span class="count" id="apk-badge"></span>
+                    <h3 class="card-title"><span class="ico"><i data-i="notifications"></i></span><span class="ttl">Уведомления и обновление</span><span class="count" id="apk-badge"></span>
                         <button type="button" class="icon-btn card-toggle" aria-label="Свернуть или развернуть блок"><i data-i="expand_less"></i></button></h3>
                     <div class="card-body">
                         <p class="hint" id="apk-state"></p>
                         <div class="btn-group" style="margin-top:0.5rem"><button type="button" class="btn btn-primary" id="apk-allow">Разрешить</button><button type="button" class="btn" id="apk-test">Проверить</button><button type="button" class="btn" id="apk-settings">Настройки Android</button></div>
+                        <div id="apk-update" style="margin-top:0.75rem"></div>
                         <p class="instr-row"><button type="button" class="linkbtn instr-link" data-instr="instr-apk"><i data-i="help"></i>Приложение для Android — инструкция</button></p>
                     </div>
                 </div>
@@ -1199,6 +1200,13 @@
 
                         <div id="changelog" class="changelog">
                         <h4 class="cl-head"><i data-i="history"></i>Журнал изменений</h4>
+                        <div class="cl-version">
+                            <h4>2.12.0 <span class="cl-tag">Приложение: вход Google и обновление</span></h4>
+                            <ul>
+                                <li><b>Вход Google (Google Диск) в приложении Android</b> — через аккаунт телефона; доступ продлевается сам. Нужна разовая настройка в Google Cloud (инструкция «Приложение для Android»).</li>
+                                <li><b>Обновление приложения изнутри:</b> iLife сам находит и скачивает новый APK и предлагает установить; кнопка «Проверить обновление» в «Настройках».</li>
+                            </ul>
+                        </div>
                         <div class="cl-version">
                             <h4>2.11.0 <span class="cl-tag">Сообщения и приложение Android</span></h4>
                             <ul>
@@ -1816,7 +1824,16 @@
                                     <li>При первом запуске разрешите уведомления. Лекарства, дела «Моего дня» и дела со сроком придут в системные уведомления и в «Сообщения».</li>
                                     <li>Данные браузера в приложение сами не переносятся: войдите в общий аккаунт или восстановите резервную копию.</li>
                                     <li>Если уведомления опаздывают: «Настройки Android» → батарея → «Без ограничений».</li>
-                                    <li>Вход Google (Google Диск) и вход Spotify внутри приложения не работают — для них откройте iLife в Chrome.</li>
+                                    <li>Обновления: приложение само скачивает новую версию и предлагает установить; проверить вручную — «Настройки» → «Уведомления и обновление». Сайт внутри обновляется сам.</li>
+                                    <li>Вход Spotify внутри приложения не работает — для него откройте iLife в Chrome.</li>
+                                </ol>
+                                <p><b>Вход Google (Google Диск) в приложении — настроить один раз</b></p>
+                                <ol class="steps">
+                                    <li>Откройте <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Google Cloud → Clients</a> и выберите <b>тот же проект</b>, где сделан Client ID сайта iLife (иначе приложение не увидит ваши файлы).</li>
+                                    <li><b>Create client</b> → Application type: <b>Android</b>, имя — любое.</li>
+                                    <li>Package name: <code style="user-select:all;overflow-wrap:anywhere">kz.drakkkkon.ilife</code></li>
+                                    <li>SHA-1 certificate fingerprint: <code style="user-select:all;overflow-wrap:anywhere">93:A0:DE:F0:0A:EF:41:37:DE:68:3C:89:40:BE:6D:B9:49:E7:55:FA</code></li>
+                                    <li>Create. Полученный Client ID никуда вставлять не нужно. Подождите несколько минут и нажмите в приложении «Войти через Google», выберите аккаунт.</li>
                                 </ol>
                             </div>
                         </details>

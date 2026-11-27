@@ -161,6 +161,7 @@ function muRequestToken() {
     });
 }
 function muErrText(e) {
+    if (e && String(e.message).startsWith('apk:')) return e.message.slice(4);
     const c = e && e.code;
     if (c === 'popup') return 'Окно входа Google закрыто или заблокировано. Разрешите всплывающие окна для сайта и попробуйте снова.';
     if (c === 'scope') return 'В окне Google нужно отметить галочку доступа к просмотру файлов Google Диска.';

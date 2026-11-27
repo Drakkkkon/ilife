@@ -92,14 +92,14 @@ function googleClientProblem() {
 function googleAuthBlockedReason() {
     if (!googleClientId()) return googleClientProblem() || 'Сначала вставьте Client ID из Google Cloud (шаги — в блоке «Как подключить» ниже).';
     if (location.protocol === 'file:') return 'Вход через Google не работает, когда iLife открыт как файл. Откройте его по адресу https://… (GitHub Pages) или http://localhost:8080/.';
-    if (isAndroidWebView()) return 'Google не разрешает вход во встроенном окне приложения (APK). Откройте iLife в Chrome или установите его на главный экран из Chrome.';
+    if (isAndroidWebView() && !NATIVE_GOOGLE) return 'Эта версия приложения не умеет входить через Google. Установите новый APK (инструкция «Приложение для Android» внизу «Настроек»).';
     if (!window.isSecureContext) return 'Вход через Google работает только на https:// (и на http://localhost).';
     return '';
 }
 
 // ---------- Токен Google ----------
 function gisReady() { return !!(window.google && google.accounts && google.accounts.oauth2); }
-function loadGis() { return loadScriptOnce('https://accounts.google.com/gsi/client').then(gisReady).catch(() => false); }
+function loadGis() { return gisReady() ? Promise.resolve(true) : loadScriptOnce('https://accounts.google.com/gsi/client').then(gisReady).catch(() => false); }
 function hasValidToken() { return !!gToken && gTokenExpiry > Date.now() + 60000; }
 function gStoreToken(token, expiresInSec) {
     gToken = token; gTokenExpiry = Date.now() + (Number(expiresInSec) || 3600) * 1000;
@@ -128,6 +128,7 @@ function requestGoogleToken() {
     });
 }
 function describeAuthError(e) {
+    if (e && String(e.message).startsWith('apk:')) return e.message.slice(4);
     if (e && e.code === 'popup') return 'Окно входа Google закрыто или заблокировано. Разрешите всплывающие окна для сайта и попробуйте снова.';
     if (e && e.code === 'scope') return 'Для синхронизации нужно разрешить доступ к Google Диску (галочка в окне Google).';
     if (e && e.code === 'denied') return 'Вход через Google отменён' + (e.message && e.message !== 'denied' ? ' (' + e.message + ')' : '') + '.';
@@ -173,6 +174,7 @@ function reconnectGoogle() {
 async function signOutGoogle() {
     if (!(await confirmSheet('Выйти из аккаунта Google?', 'Данные останутся на этом устройстве и на вашем Google Диске, но перестанут синхронизироваться.', 'Выйти', true))) return;
     try { if (gToken && gisReady()) google.accounts.oauth2.revoke(gToken, () => {}); } catch (e) {}
+    if (NATIVE_GOOGLE) NATIVE.googleSignOut('');
     gDropToken(); gUser = null;
     ['g_user', 'g_dirty'].concat(G_CACHE_KEYS).forEach(k => LS.del(k));
     setCloudStatus('off');
@@ -972,7 +974,8 @@ function googleInfo() {
         blocked: googleAuthBlockedReason(), hasToken: hasValidToken(), keysInfo: LS.get('g_keys_info', null), dirty: !!LS.get('g_dirty', false), folderId: LS.get('g_folder', ''), origin: location.origin };
 }
 // Просьба подтвердить вход, когда токен истёк (кнопка в уведомлении = нажатие пользователя, окно Google откроется)
-function gNagAuth() {
+function gNagAuth(tried) {
+    if (NATIVE_GOOGLE && tried !== true) { nativeRenew().then(ok => { if (!ok) gNagAuth(true); }); return; }
     if (!gUser || !gCfg().auto || Date.now() - gNagAt < 10 * 60000) return;
     gNagAt = Date.now();
     toast('Google Диск: подтвердите вход, чтобы продолжить синхронизацию', { action: 'Продолжить', onAction: reconnectGoogle, ms: 9000 });

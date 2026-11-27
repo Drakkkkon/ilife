@@ -31,7 +31,7 @@ function cxEnsure() {
     cxFrame.className = 'cx-frame'; cxFrame.title = 'Комиксы';
     cxFrame.setAttribute('allow', 'fullscreen; clipboard-write');
     cxFrame.src = 'comics/index.html?embed=ilife#' + (CX_TABS.includes(cxTab) ? cxTab : 'storage');
-    cxFrame.addEventListener('load', () => { const w = $('#cx-wait'); if (w) w.remove(); });
+    cxFrame.addEventListener('load', () => { if (NATIVE_GOOGLE) { try { cxFrame.contentWindow.google = window.google; } catch (e) {} } const w = $('#cx-wait'); if (w) w.remove(); });
     host.appendChild(cxFrame);
 }
 function cxOpenTab(tab) {

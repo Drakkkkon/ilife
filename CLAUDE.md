@@ -13,4 +13,6 @@
 - Архивы версий (`iLife_vX.Y.Z.zip`) в этот репозиторий не кладутся — они лежат в ветке `archives` репозитория Drakkkkon/maymani (папка `ilife/`).
 - «Комиксы» (2.9.0): `comics/index.html` — копия index.html из Drakkkkon/topsecret (встроенный режим `?embed=ilife`), не сжимается; правки — сначала в topsecret, затем копия сюда. Связь — `src/js/comics.js`.
 - Приложение Android (с 2.11.0) — `android/` (оболочка сайта + системные напоминания). Сборка: `SDK_BT=… SDK_JAR=… KEYSTORE=… KEYPASS=… sh android/build.sh iLife_vX.Y.Z.apk` (SDK качается с dl.google.com). Ключ подписи (alias `ilife`) хранится у владельца, в репозиторий не кладётся; без него обновление поверх не установить. Менять `versionCode`/`versionName` — только когда меняется само приложение. APK-архив `iLife_vX.Y.Z_Android.zip` — в ветку `archives` maymani.
+- Обновление APK изнутри: новый `iLife_vX.Y.Z.apk` — в ветку `archives` maymani (`ilife/`), затем `android/update.json` (versionCode, version, url, sha256, notes). Сначала файл, потом update.json.
+- Вход Google в приложении — `GoogleAuth.java` (аккаунт телефона); нужен клиент OAuth типа Android с SHA-1 ключа подписи в проекте владельца.
 - Владелец разрешил выгружать в GitHub и в МайМани без отдельных вопросов.

@@ -1,6 +1,7 @@
 package kz.drakkkkon.ilife;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -23,6 +24,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 import java.io.OutputStream;
+import org.json.JSONObject;
 
 /** Оболочка сайта iLife: новые версии сайта появляются в приложении сами. */
 public class MainActivity extends Activity {
@@ -35,6 +37,13 @@ public class MainActivity extends Activity {
     private PermissionRequest micRequest;
     private byte[] saveData;
     private volatile String open = "";
+    private GoogleAuth google;
+    private volatile Updater.Release update;
+    private volatile String updateText = "";
+    private long lastUpdateCheck;
+    private boolean checking, waitingPermission;
+    private int offered;
+    private AlertDialog offer;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -49,6 +58,7 @@ public class MainActivity extends Activity {
             return in.consumeSystemWindowInsets();
         });
         setContentView(root);
+        google = new GoogleAuth(this, json -> js("window.ilGoogle&&ilGoogle(" + json + ")"));
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -147,6 +157,80 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         js("window.ilResume&&ilResume()");
+        if (waitingPermission) {
+            waitingPermission = false;
+            if (getPackageManager().canRequestPackageInstalls()) installUpdate();
+        } else if (System.currentTimeMillis() - lastUpdateCheck > 3 * 3600_000L) {
+            checkUpdate(false);
+        }
+    }
+
+    private void checkUpdate(boolean asked) {
+        if (checking) return;
+        checking = true;
+        lastUpdateCheck = System.currentTimeMillis();
+        new Thread(() -> {
+            Updater.Release found = null;
+            String text;
+            try {
+                found = Updater.fetch(getApplicationContext());
+                text = found == null ? "Установлена последняя версия." : "Версия " + found.version + " скачана.";
+            } catch (Exception e) {
+                text = "Не получилось проверить обновление. Проверьте интернет и попробуйте ещё раз.";
+                lastUpdateCheck = 0;
+            }
+            final Updater.Release result = found;
+            final String message = text;
+            runOnUiThread(() -> {
+                checking = false;
+                if (isDestroyed()) return;
+                update = result;
+                updateText = message;
+                js("window.ilUpdate&&ilUpdate()");
+                if (result != null && !isFinishing() && (asked || offered != result.code)) offerUpdate(result);
+            });
+        }).start();
+    }
+
+    private void offerUpdate(Updater.Release r) {
+        if (offer != null && offer.isShowing()) return;
+        offered = r.code;
+        offer = new AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+                .setTitle("Доступна версия " + r.version)
+                .setMessage(r.notes)
+                .setPositiveButton("Обновить", (d, w) -> installUpdate())
+                .setNegativeButton("Позже", null)
+                .show();
+    }
+
+    private void installUpdate() {
+        Updater.Release r = update;
+        if (r == null) {
+            checkUpdate(true);
+            return;
+        }
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            say("Разрешите установку для «iLife» и вернитесь назад");
+            waitingPermission = true;
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            } catch (ActivityNotFoundException e) {
+                waitingPermission = false;
+                say("Разрешите установку из этого источника в настройках Android");
+            }
+            return;
+        }
+        new Thread(() -> {
+            try {
+                Updater.install(getApplicationContext(), r.file);
+            } catch (Exception e) {
+                // файл мог пропасть из кэша: при следующей попытке скачаем заново
+                runOnUiThread(() -> {
+                    update = null;
+                    say("Не получилось начать установку. Нажмите «Проверить обновление».");
+                });
+            }
+        }).start();
     }
 
     private void say(String text) {
@@ -204,6 +288,37 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void googleToken(String id, String scope, boolean silent) {
+            runOnUiThread(() -> google.token(id, scope, silent));
+        }
+
+        @JavascriptInterface
+        public void googleSignOut(String token) {
+            runOnUiThread(() -> google.signOut(token));
+        }
+
+        @JavascriptInterface
+        public String updateStatus() {
+            try {
+                Updater.Release r = update;
+                return new JSONObject().put("installed", Updater.installedName(MainActivity.this))
+                        .put("available", r == null ? "" : r.version).put("text", updateText).toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface
+        public void updateCheck() {
+            runOnUiThread(() -> checkUpdate(true));
+        }
+
+        @JavascriptInterface
+        public void updateInstall() {
+            runOnUiThread(MainActivity.this::installUpdate);
+        }
+
+        @JavascriptInterface
         public boolean saveFile(String base64, String name, String mime) {
             try {
                 byte[] data = Base64.decode(base64, Base64.DEFAULT);
@@ -240,6 +355,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
+        if (request == GoogleAuth.CHOOSE) google.chosen(result, data);
         boolean ok = result == RESULT_OK && data != null;
         if (request == PICK && picker != null) {
             Uri[] uris = null;
