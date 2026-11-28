@@ -357,10 +357,8 @@ function editIdea(id) {
 }
 async function deleteIdea(id) {
     const idea = ideas.find(i => i.id === id); if (!idea) return;
-    const ok = await confirmSheet('Удалить идею?', 'Запись и все её вложения будут удалены с этого устройства без возможности восстановления.', 'Удалить', true);
+    const ok = await confirmSheet('Удалить идею?', 'Запись и её вложения переедут в корзину («Настройки») на 30 дней.', 'Удалить', true);
     if (!ok) return;
-    for (const f of idea.files || []) await BlobDB.del(f.id);
-    if (idea.track && idea.track.coverId) await BlobDB.del(idea.track.coverId);
     ideas = ideas.filter(i => i.id !== id);
     saveIdeas(); renderIdeas(); toast('Идея удалена');
 }

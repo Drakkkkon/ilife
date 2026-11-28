@@ -30,7 +30,7 @@
     });
 })();
 
-const MED_TABS = ['med-rx', 'med-orders', 'med-schedule', 'med-mood'];
+const MED_TABS = ['med-rx', 'med-orders', 'med-schedule'];
 const MED_RX_TYPES = [{ k: 'recipe', n: 'Рецепт', many: 'Рецепты', icon: 'receipt_long' }, { k: 'diagnosis', n: 'Диагноз', many: 'Диагнозы', icon: 'medical_services' }, { k: 'other', n: 'Другое', many: 'Другое', icon: 'description' }];
 
 let meds = LS.get('meds', []);
@@ -179,11 +179,10 @@ function medRxFormSheet(doc, drafts) {
     });
 }
 async function medRxDelete(doc) {
-    if (!(await confirmSheet('Удалить документ?', '«' + medRxTitle(doc) + '» и его фото (' + (doc.files || []).length + ') будут удалены.', 'Удалить', true))) return;
+    if (!(await confirmSheet('Удалить документ?', '«' + medRxTitle(doc) + '» и его фото переедут в корзину на 30 дней.', 'Удалить', true))) return;
     meds = meds.filter(m => m !== doc);
     medList('order').forEach(o => { if (o.rxIds && o.rxIds.includes(doc.id)) o.rxIds = o.rxIds.filter(x => x !== doc.id); });
     saveMeds();
-    (doc.files || []).forEach(f => BlobDB.del(f.id));
     renderMedRx(); toast('Документ удалён');
 }
 function medRxTitle(doc) { return doc.title || (medRxType(doc.type).n + ' от ' + medDateLabel(doc.date)); }
@@ -333,7 +332,6 @@ async function medOrderDelete(order) {
     const plans = medOrderPlans(order);
     if (!(await confirmSheet('Удалить назначение?', 'Назначение от ' + medDateLabel(order.date) + ' будет удалено.' + (plans.length ? ' Приёмы в графике (' + plans.length + ') останутся.' : ''), 'Удалить', true))) return;
     meds = meds.filter(m => m !== order); saveMeds();
-    (order.drugs || []).forEach(d => { if (d.img && d.img.id) BlobDB.del(d.img.id); });
     renderMedOrders(); toast('Назначение удалено');
 }
 function medClinics() { return Array.from(new Set(medList('order').map(o => (o.clinic || '').trim()).filter(Boolean))); }

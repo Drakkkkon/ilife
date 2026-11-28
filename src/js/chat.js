@@ -19,8 +19,8 @@ if (!Array.isArray(chatLog)) chatLog = [];
 const CHAT_MAX = 600;
 
 const CHAT_SECTIONS = {
-    buy: { n: 'Покупки', path: 'Заметки → Дела', i: 'shopping_cart', tab: 'todo' },
-    todo: { n: 'Дела', path: 'Заметки → Дела', i: 'checklist', tab: 'todo' },
+    buy: { n: 'Покупки', path: 'Заметки → Покупки', i: 'shopping_cart', tab: 'todo' },
+    todo: { n: 'Дела', path: 'Мой день, без обязательного времени', i: 'checklist', tab: 'day-plan' },
     day: { n: 'Мой день', path: 'Дела с напоминанием', i: 'today', tab: 'day-plan' },
     med: { n: 'Лекарства', path: 'График приёма', i: 'medication', tab: 'med-schedule' },
     idea: { n: 'Идеи', path: 'Заметки → Идеи', i: 'lightbulb', tab: 'ideas' },
@@ -100,8 +100,8 @@ async function chatPut(sec, raw, done) {
     } else if (sec === 'todo') {
         const items = parseTaskText(text);
         if (!items.length) { toast('Не нашёл дело в тексте'); return; }
-        items.forEach((it, i) => todos.push({ id: uid('t'), type: 'task', name: it.name, due: it.due, time: it.time || '', done: false, addedAt: now + i, author: authorName() }));
-        saveTodos(); renderTodo(); done(true);
+        items.forEach((it, i) => dayplan.push(taskFromTodo({ id: uid('t'), name: it.name, due: it.due, time: it.time || '', addedAt: now + i })));
+        saveDayPlan(); renderDayPlan(); done(true);
     } else if (sec === 'day') {
         const times = chatTimes(text), due = extractDue(chatTitle(text));
         const s = normText(text);
@@ -163,7 +163,6 @@ function chatDue(day) {
     const out = [];
     medDosesOn(day).forEach(d => { if (d.plan.notify !== false) out.push({ type: 'med', key: d.key, time: d.time, title: 'Пора принять лекарство', line: d.plan.drug + (d.plan.dose ? ' — ' + d.plan.dose : '') + (d.plan.note ? ' (' + d.plan.note + ')' : ''), done: d.taken }); });
     wkItemsOn(day).forEach(d => { if (d.time !== '*' && d.task.notify !== false) out.push({ type: 'plan', key: d.key, time: d.time, title: 'Мой день', line: d.task.text, done: d.done }); });
-    todos.forEach(t => { if (t.type === 'task' && t.due === day) out.push({ type: 'todo', key: t.id + '|' + day + '|' + (t.time || '09:00'), time: t.time || '09:00', title: 'Дело на сегодня', line: t.name, done: !!t.done }); });
     if (typeof ppDue === 'function') out.push(...ppDue(day));   // «Люди и даты» (2.13.0)
     return out;
 }
@@ -172,14 +171,14 @@ function chatItem(type, key) {
     if (type === 'med') { const p = medById(id); return p ? { line: p.drug + (p.dose ? ' — ' + p.dose : '') + (p.note ? ' (' + p.note + ')' : ''), done: medIsTaken(p, day, time) } : null; }
     if (type === 'plan') { const t = wkById(id); return t ? { line: t.text, done: wkIsDone(t, day, time) } : null; }
     if (type === 'date') { const d = ppDue(day).find(x => x.key === key); return d ? { line: d.line, done: false } : null; }
-    const t = todos.find(x => x.id === id); return t ? { line: t.name, done: !!t.done } : null;
+    const t = wkById('wtm_' + id); return t ? { line: t.text, done: wkAllDone(t) } : null;   // старые напоминания о делах из «Заметок»
 }
 function chatMarkDone(type, keys) {
     let n = 0;
     if (type === 'med') n = medMarkKeys(keys);
     else if (type === 'plan') n = wkMarkKeys(keys);
     else if (type === 'date') n = 0;
-    else (keys || []).forEach(k => { const t = todos.find(x => x.id === String(k).split('|')[0]); if (t && !t.done) { toggleTodo(t.id, true); n++; } });
+    else (keys || []).forEach(k => { const t = wkById('wtm_' + String(k).split('|')[0]); if (t && !wkAllDone(t)) { if (t.mode === 'someday') t.doneAt = Date.now(); else wkSlots(t).forEach(tm => wkSetDone(t, t.date, tm, true)); saveDayPlan(); n++; } });
     renderChat();
     return n;
 }
@@ -267,7 +266,7 @@ function initChat() {
         if (sec === 'day') { wkTaskSheet(null, { date: todayKey() }); return; }
         if (sec === 'med') { medPlanFormSheet(null); return; }
         showTab(CHAT_SECTIONS[sec].tab);
-        if (sec === 'buy' || sec === 'todo') setTodoMode(sec === 'buy' ? 'buy' : 'task');
+        if (sec === 'todo') setTimeout(() => wkTaskSheet(null, { date: todayKey(), mode: 'someday' }), 220);
     }));
     $('#chat-list').addEventListener('click', e => {
         const row = e.target.closest('.msg'); if (!row) return;

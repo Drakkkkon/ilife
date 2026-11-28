@@ -54,7 +54,8 @@ const G_LISTS = [
     { key: 'chat', get: () => chatLog, set: v => { chatLog = v; } },   // «Сообщения» (2.11.0)
     { key: 'dayplan', get: () => dayplan, set: v => { dayplan = v; } },   // «Дела → План на день» (2.7.0)
     { key: 'extra', get: () => extra, set: v => { extra = v; } },   // привычки и отметки, люди и даты (2.13.0)
-    { key: 'diary', get: () => diary, set: v => { diary = v; } }   // «Дневник» (2.7.0): запись дня, фото и видео   // раздел «Лекарства» (2.2.0): рецепты и диагнозы, назначения врача, график приёма — одна база
+    { key: 'diary', get: () => diary, set: v => { diary = v; } },
+    { key: 'trash', get: () => trash, set: v => { trash = v; } }   // «Дневник» (2.7.0): запись дня, фото и видео   // раздел «Лекарства» (2.2.0): рецепты и диагнозы, назначения врача, график приёма — одна база
 ];
 // Две страницы «Мое_совсек»: где лежат оригиналы и какие отметки «уже на Диске» хранятся на этом устройстве
 const G_GAL_SECS = {
@@ -62,7 +63,7 @@ const G_GAL_SECS = {
     video: { key: 'video', folder: G_VIDEO_FOLDER_NAME, folderKey: 'g_video_folder', up: 'g_vid_up', tup: 'g_vid_tup', max: G_VIDEO_MAX, list: () => videos, mime: g => 'video/mp4', resumable: true }
 };
 // Всё, что запоминается про Диск на этом устройстве (при смене или выходе из аккаунта забываем)
-const G_CACHE_KEYS = ['g_folder', 'g_media_folder', 'g_gallery_folder', 'g_video_folder', 'g_gal_thumb_folder', 'g_file', 'g_remote_mod', 'g_last', 'g_up', 'g_gal_up', 'g_gal_tup', 'g_vid_up', 'g_vid_tup', 'g_gal_try', 'g_gal_orphan', 'g_song_folder', 'g_song_dirs', 'g_song_up', 'g_song_names', 'g_song_try', 'g_song_orphan'];
+const G_CACHE_KEYS = ['g_bk_folder', 'g_bk_at', 'g_folder', 'g_media_folder', 'g_gallery_folder', 'g_video_folder', 'g_gal_thumb_folder', 'g_file', 'g_remote_mod', 'g_last', 'g_up', 'g_gal_up', 'g_gal_tup', 'g_vid_up', 'g_vid_tup', 'g_gal_try', 'g_gal_orphan', 'g_song_folder', 'g_song_dirs', 'g_song_up', 'g_song_names', 'g_song_try', 'g_song_orphan'];
 
 let gToken = null, gTokenExpiry = 0;
 let gUser = null;            // { email, name, picture }
@@ -365,18 +366,21 @@ function gInitBaseline() {
 // изменённым записям и «надгробия» удалённым.
 function gStamp() {
     const meta = gMetaGet(); const now = Date.now(); let changed = false;
+    const trashWas = JSON.stringify(trash);
     G_LISTS.forEach(l => {
         const prev = gBaseline[l.key], next = new Map(), list = l.get(), dels = meta.deleted[l.key];
         list.forEach(item => {
             if (!item) return;
             if (!item.id) item.id = uid('x');
             const id = String(item.id), json = gItemJson(item);
+            if (!prev.has(id) && l.key !== 'trash') trash = trash.filter(x => x.id !== 'tr_' + l.key + '_' + id);   // запись вернулась
             if (prev.get(id) !== json) { item.updatedAt = Math.max(now, (Number(item.updatedAt) || 0) + 1); changed = true; delete dels[id]; }
             next.set(id, json);
         });
-        prev.forEach((_, id) => { if (!next.has(id)) { dels[id] = now; changed = true; } });
+        prev.forEach((was, id) => { if (!next.has(id)) { dels[id] = now; changed = true; trashPut(l.key, was); } });
         gBaseline[l.key] = next;
     });
+    if (JSON.stringify(trash) !== trashWas) trashSave();
     const sc = gScalarsJson();
     if (sc !== gBaseline.scalars) { meta.scalarsAt = now; gBaseline.scalars = sc; changed = true; }
     const kj = gKeysJsonMap(gKeysObj());
@@ -396,7 +400,7 @@ function cloudLocalChanged() {
 function gLocalSnapshot() {
     const meta = gMetaGet();
     const snap = { app: 'ilife', format: 1, appVersion: APP_VERSION, savedAt: Date.now(),
-        ideas, todos, prices, movies, gallery, videos, songs, scripts, dnd: dndGames, musicfav: musicFavs, meds, dayplan, diary, extra, chat: chatLog, scalars: gScalars(), scalarsAt: meta.scalarsAt, deleted: meta.deleted };
+        ideas, todos, prices, movies, gallery, videos, songs, scripts, dnd: dndGames, musicfav: musicFavs, meds, dayplan, diary, extra, chat: chatLog, trash, scalars: gScalars(), scalarsAt: meta.scalarsAt, deleted: meta.deleted };
     if (gCfg().keys) { snap.keys = gKeysObj(); snap.keysAt = meta.keysAt; }   // выключатель «Ключи тоже на Диск»
     return snap;
 }
@@ -448,7 +452,7 @@ function songMediaRefs(list) {
     return set;
 }
 // Все файлы, на которые ссылаются данные: вложения идей, обложки треков и обложки фильмов, картинки и голос в блоках песен
-function gAllMediaRefs() { const s = mediaRefs(ideas); mediaRefs(movies).forEach(id => s.add(id)); songMediaRefs(songs).forEach(id => s.add(id)); if (typeof dndMediaRefs === 'function') dndMediaRefs(dndGames).forEach(id => s.add(id)); mediaRefs(meds).forEach(id => s.add(id)); mediaRefs(diary).forEach(id => s.add(id)); return s; }
+function gAllMediaRefs() { const s = mediaRefs(ideas); trashRefs().forEach(id => s.add(id)); mediaRefs(movies).forEach(id => s.add(id)); songMediaRefs(songs).forEach(id => s.add(id)); if (typeof dndMediaRefs === 'function') dndMediaRefs(dndGames).forEach(id => s.add(id)); mediaRefs(meds).forEach(id => s.add(id)); mediaRefs(diary).forEach(id => s.add(id)); return s; }
 function gAllSongAudio() { return new Set(gAsList(songs).map(x => x.audioId).filter(Boolean)); }
 function gDraftIds() { const s = new Set(); try { (draft.files || []).forEach(f => s.add(f.id)); } catch (e) {} return s; }
 
@@ -458,13 +462,14 @@ async function gApply(merged) {
     try {
         const oldRefs = gAllMediaRefs(), oldGal = new Set(gallery.map(g => g.id).concat(videos.map(g => g.id))), oldAudio = gAllSongAudio();
         songs = Array.isArray(merged.songs) ? merged.songs : []; scripts = Array.isArray(merged.scripts) ? merged.scripts : []; dndGames = Array.isArray(merged.dnd) ? merged.dnd : []; musicFavs = Array.isArray(merged.musicfav) ? merged.musicfav : []; meds = Array.isArray(merged.meds) ? merged.meds : []; if (Array.isArray(merged.dayplan)) dayplan = merged.dayplan; if (Array.isArray(merged.diary)) diary = merged.diary; if (Array.isArray(merged.chat)) chatLog = merged.chat; if (Array.isArray(merged.extra)) extra = merged.extra;
+        trash = Array.isArray(merged.trash) ? merged.trash : [];
         ideas = merged.ideas; todos = merged.todos; prices = merged.prices; movies = merged.movies || []; gallery = Array.isArray(merged.gallery) ? merged.gallery : []; videos = Array.isArray(merged.videos) ? merged.videos : [];
         const sc = merged.scalars || {};
         if (sc.author && sc.author !== settings.author) settings.author = String(sc.author).slice(0, 30);
         if (sc.theme && sc.theme !== settings.theme && PALETTES.some(p => p.id === sc.theme)) applyTheme(sc.theme);
         if (sc.font && sc.font !== settings.font && FONTS.some(f => f.id === sc.font)) applyFont(sc.font);
         if (Array.isArray(sc.cats) && typeof ideaCatsApply === 'function') ideaCatsApply(sc.cats);
-        LS.set('settings', settings); LS.set('ideas', ideas); LS.set('todos', todos); LS.set('prices', prices); LS.set('movies', movies); LS.set('gallery', gallery); LS.set('videos', videos); LS.set('songs', songs); LS.set('scripts', scripts); LS.set('dnd_games', dndGames); LS.set('musicfav', musicFavs); LS.set('meds', meds); LS.set('dayplan', dayplan); LS.set('diary', diary); LS.set('chat', chatLog); LS.set('extra', extra);
+        LS.set('settings', settings); LS.set('ideas', ideas); LS.set('todos', todos); LS.set('prices', prices); LS.set('movies', movies); LS.set('gallery', gallery); LS.set('videos', videos); LS.set('songs', songs); LS.set('scripts', scripts); LS.set('dnd_games', dndGames); LS.set('musicfav', musicFavs); LS.set('meds', meds); LS.set('dayplan', dayplan); LS.set('diary', diary); LS.set('chat', chatLog); LS.set('extra', extra); trashSave();
         // ключи: берём с Диска только если синхронизация ключей включена (иначе метки времени остаются своими)
         const metaNow = gMetaGet(); let keysChanged = false, keysAt = metaNow.keysAt;
         if (gCfg().keys && merged.keys) { keysChanged = gApplyKeys(merged.keys); keysAt = gKeysAtNorm(merged.keysAt); }
@@ -499,6 +504,7 @@ async function gApply(merged) {
         if (typeof updateComposerMeta === 'function') updateComposerMeta();
         if (typeof renderStorageInfo === 'function') renderStorageInfo();
     } finally { gApplying = false; }
+    homeAfterData();   // дела, пришедшие со старой версии, переносятся в «Мой день»
 }
 
 // ---------- Вложения ----------
@@ -563,6 +569,7 @@ async function gDownloadMedia(id, f, meta) {
     await BlobDB.put({ id, blob, thumb: await gMakeThumb(blob, type, meta.gallery), name, type, size: blob.size });
 }
 function gMediaMeta(id) {
+    for (const t of trash) { const f = ((t.item && t.item.files) || []).find(x => x && x.id === id); if (f) return { name: f.name, type: f.type }; }
     for (const i of ideas) {
         const f = (i.files || []).find(x => x && x.id === id); if (f) return { name: f.name, type: f.type };
         if (i.track && i.track.coverId === id) return { name: 'cover.jpg', type: 'image/jpeg' };
@@ -957,6 +964,7 @@ async function runCloudSync(opts) {
         if (gEditSeq === seq0) LS.del('g_dirty'); else gAgain = true;
         LS.set('g_last', Date.now());
         setCloudStatus('ok', mediaWarn);
+        weekBackup();   // раз в неделю — отдельная копия с датой
         return true;
     } catch (e) {
         console.warn('Синхронизация с Google Диском не удалась', e);

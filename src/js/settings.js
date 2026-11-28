@@ -184,6 +184,8 @@ async function renderStorageInfo() {
     try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); if (e && e.usage != null) text += ' · занято на устройстве: ' + fmtBytes(e.usage); } } catch (e) {}
     $('#data-info').textContent = text;
     const at = LS.get('backup_at', 0);
+    const bk = LS.get('g_bk_at', 0);
+    if ($('#week-bk-info')) $('#week-bk-info').textContent = bk ? 'Последняя недельная копия на Диске: ' + fmtDateTime(bk) + '.' : 'Недельных копий на Диске пока нет.';
     $('#data-last').textContent = at ? 'Последняя копия: ' + fmtDateTime(at) + (Date.now() - at > BACKUP_OLD_MS ? ' — пора сделать новую.' : '.') : 'Копию на этом устройстве ещё не сохраняли.';
 }
 async function backupData() {
@@ -193,7 +195,7 @@ async function backupData() {
         const media = [];
         const galIds = new Set(gallery.map(g => g.id).concat(videos.map(g => g.id), Array.from(gAllSongAudio())));   // фото, видео «Мое_совсек» и аудио песен в копию не входят: они большие и лежат на Google Диске
         for (const id of await BlobDB.ids()) { if (galIds.has(id)) continue; const rec = await BlobDB.get(id); if (rec && (rec.blob || rec.thumb)) media.push({ id: rec.id, name: rec.name, type: rec.type, size: rec.size, data: rec.blob ? await blobToBase64(rec.blob) : null, thumb: rec.thumb ? await blobToBase64(rec.thumb) : null, thumbType: rec.thumb ? rec.thumb.type : null }); }
-        const data = { app: 'iLife', version: APP_VERSION, exportedAt: new Date().toISOString(), settings, ideas, todos, prices, movies, songs, scripts, dnd: dndGames, musicfav: musicFavs, meds, dayplan, diary, extra, chat: chatLog, media };
+        const data = { app: 'iLife', version: APP_VERSION, exportedAt: new Date().toISOString(), settings, ideas, todos, prices, movies, songs, scripts, dnd: dndGames, musicfav: musicFavs, meds, dayplan, diary, extra, chat: chatLog, trash, media };
         const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
         const name = stampName('копия', 'json');
         const res = await deliverFile(blob, name);
@@ -209,8 +211,8 @@ async function restoreData(file) {
     const ok = await confirmSheet('Заменить данные копией?', 'Идей в копии: ' + data.ideas.length + ', дел и покупок: ' + (data.todos || []).length + ', фильмов: ' + (data.movies || []).length + (data.songs ? ', песен: ' + data.songs.length : '') + (data.scripts ? ', сценариев: ' + data.scripts.length : '') + '. Текущие идеи, дела, фильмы, песни, сценарии и вложения на этом устройстве будут заменены. Файлы песен и фото останутся на месте.', 'Заменить', true);
     if (!ok) return;
     try {
-        const galIds = new Set(gallery.map(g => g.id).concat(videos.map(g => g.id), Array.from(gAllSongAudio()), (Array.isArray(data.songs) ? data.songs : []).map(x => x && x.audioId).filter(Boolean), Array.isArray(data.meds) ? [] : Array.from(mediaRefs(meds)), Array.isArray(data.diary) ? [] : Array.from(mediaRefs(diary))));   // фото, видео «Мое_совсек» и аудио песен (нынешних и из копии) остаются на месте
-        for (const id of await BlobDB.ids()) if (!galIds.has(id)) await BlobDB.del(id);
+        const galIds = new Set(gallery.map(g => g.id).concat(videos.map(g => g.id), Array.from(gAllSongAudio()), (Array.isArray(data.songs) ? data.songs : []).map(x => x && x.audioId).filter(Boolean), Array.isArray(data.meds) ? [] : Array.from(mediaRefs(meds)), Array.isArray(data.diary) ? [] : Array.from(mediaRefs(diary)), Array.from(trashRefs())));   // фото, видео «Мое_совсек» и аудио песен (нынешних и из копии) остаются на месте
+        if (!data.noMedia) for (const id of await BlobDB.ids()) if (!galIds.has(id)) await BlobDB.del(id);   // копия с Диска без вложений — файлы не трогаем
         for (const m of data.media || []) await BlobDB.put({ id: m.id, name: m.name, type: m.type, size: m.size, blob: m.data ? b64ToBlob(m.data, m.type) : null, thumb: m.thumb ? b64ToBlob(m.thumb, m.thumbType) : null });
         ideas = data.ideas; todos = data.todos || []; prices = data.prices || []; movies = Array.isArray(data.movies) ? data.movies : [];
         if (Array.isArray(data.songs)) { songs = data.songs; saveSongs(); }
@@ -228,6 +230,8 @@ async function restoreData(file) {
         if (FONTS.some(f => f.id === st.font)) applyFont(st.font);
         saveSettings(); renderThemes();
         saveIdeas(); saveTodos(); saveMovies(); IX.clear();
+        if (Array.isArray(data.trash)) { trash = trash.concat(data.trash.filter(x => x && !trash.some(y => y.id === x.id))); cloudLocalChanged(); trashSave(); }
+        homeAfterData();
         renderIdeas(); renderTodo(); renderMovies(); renderSongs(); renderScripts(); renderDraft(); renderStorageInfo();
         toast('Данные восстановлены из копии');
     } catch (e) { console.error(e); toast('Не удалось восстановить данные'); }

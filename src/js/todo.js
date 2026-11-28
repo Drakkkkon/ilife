@@ -5,7 +5,7 @@
 // (по строкам, запятым, «;»; количество «2 шт», «1,5 кг»; цена «450 тг», «5$»), предпросмотр, магазин, «Вставить» из буфера,
 // галочка «куплено», цена и валюта у пункта (тенге, доллар, евро, рубль; итог пересчитывается в тенге по курсу),
 // подсказка «в прошлый раз …», «Скопировать список», «Убрать купленное». История цен ведётся внутри (ключ ilife_prices).
-// Расширение для iLife: тот же блок ведёт и обычные ДЕЛА (режим «Дела»): срок («завтра», «до 10.11», «в пятницу», «15 ноября»),
+// Расширение для iLife: с 2.14.0 блок ведёт только покупки (дела — в «Моём дне»); разбор сроков остался: срок («завтра», «до 10.11», «в пятницу», «15 ноября»),
 // время («в 15:30»), просроченные выделяются. Все записи группируются по дате добавления и подписаны автором (Александр).
 // Запись: { id, type: 'buy'|'task', name, qty, price, currency, store, due, time, done, doneAt, addedAt, author }
 // =====================================================================================================
@@ -14,8 +14,7 @@ let todos = LS.get('todos', []);
 let prices = LS.get('prices', []);
 if (!Array.isArray(todos)) todos = [];
 if (!Array.isArray(prices)) prices = [];
-let todoMode = LS.get('todo_mode', 'buy');
-let todoFilter = 'all';
+const todoFilter = 'buy';   // с 2.14.0 здесь только покупки, дела живут в «Моём дне»
 
 function saveTodos() { if (typeof cloudLocalChanged === 'function') cloudLocalChanged(); LS.set('todos', todos); LS.set('prices', prices); }
 
@@ -135,22 +134,14 @@ function lastPriceFor(name, exceptId) {
 // ---------- Добавление ----------
 function addTodoFromInput() {
     const ta = $('#todo-input'); const now = Date.now();
-    if (todoMode === 'buy') {
-        const items = parseShoppingText(ta.value);
-        if (!items.length) { toast('Впишите покупки: по одной в строке или через запятую. Можно вставить текст сообщения целиком.'); return; }
-        const store = ($('#todo-store').value || '').trim().slice(0, 40);
-        items.forEach((it, i) => {
-            const item = { id: uid('t'), type: 'buy', name: it.name, qty: it.qty, price: it.price, currency: it.currency, done: false, store, addedAt: now + i, author: authorName() };
-            todos.push(item); if (it.price) syncShopPrice(item);
-        });
-        toast('Добавлено в список: ' + items.length);
-    } else {
-        const items = parseTaskText(ta.value); const formDue = $('#todo-due').value || null;
-        if (!items.length) { toast('Впишите дела: по одному в строке. Срок можно указать словами: «завтра», «до 10.11», «в пятницу в 15:30».'); return; }
-        items.forEach((it, i) => todos.push({ id: uid('t'), type: 'task', name: it.name, due: it.due || formDue, time: it.time || '', done: false, addedAt: now + i, author: authorName() }));
-        toast('Добавлено дел: ' + items.length);
-        $('#todo-due').value = '';
-    }
+    const items = parseShoppingText(ta.value);
+    if (!items.length) { toast('Впишите покупки: по одной в строке или через запятую. Можно вставить текст сообщения целиком.'); return; }
+    const store = ($('#todo-store').value || '').trim().slice(0, 40);
+    items.forEach((it, i) => {
+        const item = { id: uid('t'), type: 'buy', name: it.name, qty: it.qty, price: it.price, currency: it.currency, done: false, store, addedAt: now + i, author: authorName() };
+        todos.push(item); if (it.price) syncShopPrice(item);
+    });
+    toast('Добавлено в список: ' + items.length);
     ta.value = ''; saveTodos(); renderTodo(); renderTodoPreview();
 }
 async function pasteTodoText() {
@@ -161,16 +152,9 @@ async function pasteTodoText() {
 }
 function renderTodoPreview() {
     const box = $('#todo-preview'), ta = $('#todo-input'); if (!box || !ta) return;
-    const v = ta.value;
-    if (todoMode === 'buy') {
-        const items = parseShoppingText(v);
-        box.innerHTML = items.length > 1 || (items.length === 1 && /[\n,;]/.test(v))
-            ? '<span class="hint">Получится ' + items.length + ': ' + items.map(i => esc(i.name) + (i.qty ? ' (' + esc(i.qty) + ')' : '') + (i.price ? ' — ' + esc(fmtCur(i.price, i.currency)) : '')).join(', ') + '</span>' : '';
-    } else {
-        const items = parseTaskText(v);
-        box.innerHTML = items.length && (items.length > 1 || items.some(i => i.due || i.time))
-            ? '<span class="hint">Получится ' + items.length + ': ' + items.map(i => esc(i.name) + (i.due || i.time ? ' (' + esc(dueLabel(i.due, i.time)) + ')' : '')).join('; ') + '</span>' : '';
-    }
+    const v = ta.value, items = parseShoppingText(v);
+    box.innerHTML = items.length > 1 || (items.length === 1 && /[\n,;]/.test(v))
+        ? '<span class="hint">Получится ' + items.length + ': ' + items.map(i => esc(i.name) + (i.qty ? ' (' + esc(i.qty) + ')' : '') + (i.price ? ' — ' + esc(fmtCur(i.price, i.currency)) : '')).join(', ') + '</span>' : '';
 }
 function dueLabel(due, time) {
     let s = '';
@@ -179,18 +163,6 @@ function dueLabel(due, time) {
     }
     return (s + (time ? (s ? ', ' : '') + time : '')).trim();
 }
-function setTodoMode(mode) {
-    todoMode = mode; LS.set('todo_mode', mode);
-    $$('#todo-mode button').forEach(b => b.classList.toggle('is-on', b.dataset.mode === mode));
-    const buy = mode === 'buy';
-    $('#todo-input').placeholder = buy ? 'Например: молоко 2 шт, хлеб, яйца 10, сыр 1500 тг' : 'Например: Позвонить маме завтра; Оплатить интернет до 10.11; Врач в пятницу в 15:30';
-    $('#todo-hint').textContent = buy
-        ? 'Впишите покупки (по одной в строке или через запятую) или вставьте сообщение со списком целиком — приложение само разложит его по пунктам. Цена у пункта сохраняется в истории цен.'
-        : 'Впишите дела по одному в строке (или через «;»). Срок и время можно написать словами: «завтра», «до 10.11», «15 ноября», «в пятницу в 15:30».';
-    $('#todo-store').hidden = !buy; $('#todo-due').hidden = buy;
-    renderTodoPreview();
-}
-
 // ---------- Действия над пунктами ----------
 function toggleTodo(id, done) {
     const it = todos.find(i => i.id === id); if (!it) return;
@@ -278,19 +250,14 @@ function renderTodo() {
 }
 function renderTodoNow() {
     const list = $('#todo-list'); if (!list) return;
-    const nBuy = todos.filter(i => i.type === 'buy').length, nTask = todos.filter(i => i.type === 'task').length;
-    $$('#todo-filter button').forEach(b => {
-        const k = b.dataset.filter; b.classList.toggle('is-on', k === todoFilter);
-        b.querySelector('.cnt').textContent = k === 'all' ? todos.length : k === 'buy' ? nBuy : nTask;
-    });
     $('#todo-summary').textContent = todoSummaryText();
     const stores = Array.from(new Set([...todos.map(i => i.store), ...prices.map(r => r.store)].filter(Boolean)));
     $('#stores').innerHTML = stores.map(s => '<option value="' + esc(s) + '">').join('');
     const items = todos.filter(i => todoFilter === 'all' || i.type === todoFilter);
-    $('#todo-pdf').disabled = !todos.length;
+    $('#todo-pdf').disabled = !items.length;
     if (!items.length) {
         list.innerHTML = '<div class="empty todo-empty"><div class="ico-big">' + ic(todoFilter === 'buy' ? 'shopping_cart' : 'task_alt') + '</div><b>' +
-            (todos.length ? 'В этом разделе пусто' : 'Список пуст') + '</b>' + (todos.length ? 'Выберите другой раздел или добавьте записи выше.' : 'Впишите покупки или дела выше — они появятся здесь, сгруппированные по датам.') + '</div>';
+            'Список пуст</b>Впишите покупки выше — они появятся здесь, сгруппированные по датам.' + '</div>';
         return;
     }
     const groups = new Map();
@@ -304,8 +271,6 @@ function renderTodoNow() {
 }
 
 function initTodo() {
-    $('#todo-mode').addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (b) setTodoMode(b.dataset.mode); });
-    $('#todo-filter').addEventListener('click', e => { const b = e.target.closest('button[data-filter]'); if (b) { todoFilter = b.dataset.filter; renderTodo(); } });
     $('#todo-input').addEventListener('input', renderTodoPreview);
     $('#todo-input').addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); addTodoFromInput(); } });
     $('#todo-add').addEventListener('click', addTodoFromInput);
@@ -321,5 +286,5 @@ function initTodo() {
         else if (e.target.matches('[data-cur]')) setTodoCurrency(idOf(e.target), e.target.value);
     });
     list.addEventListener('click', e => { const d = e.target.closest('[data-del]'); if (d) deleteTodo(idOf(d)); });
-    setTodoMode(todoMode === 'task' ? 'task' : 'buy'); renderTodo();
+    renderTodo();
 }

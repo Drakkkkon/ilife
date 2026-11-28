@@ -165,7 +165,6 @@ function stCollect(keys) {
         const v = r.byRate.get(l.name) || { qty: 0, sum: 0, unit: l.per === 'hour' ? 'ч' : l.unit };
         v.qty += +l.qty || 0; v.sum += sum; r.byRate.set(l.name, v);
     }));
-    r.todos = todos.filter(t => t.type === 'task' && t.done && inside(t.doneAt)).length;
     r.buys = todos.filter(t => t.type !== 'task' && t.done && inside(t.doneAt)).length;
     r.movies = movies.filter(m => m.status === 'watched' && inside(m.watchedAt));
     r.ideas = ideas.filter(i => inside(i.createdAt)).length;
@@ -183,7 +182,7 @@ function renderStats() {
     const rows = list => '<ul class="wk-byrate">' + list.join('') + '</ul>';
     host.innerHTML = '<div class="wk-tiles">' +
         tile('Заработано', wkMoney(r.earned)) + tile('Рабочее время', wkNum(r.hours) + ' ч') + tile('Рабочих дней', r.workDays) +
-        tile('Дела «Моего дня»', r.done + ' из ' + r.total) + tile('Дела из списка', r.todos) + tile('Покупки', r.buys) +
+        tile('Дела «Моего дня»', r.done + ' из ' + r.total) + tile('Покупки', r.buys) +
         tile('Посмотрено', r.movies.length) + tile('Новых идей', r.ideas) + tile('Дней в дневнике', r.diary) + '</div>' +
         (r.byRate.size ? '<h3 class="st-h">Заработок по работам</h3>' + rows(Array.from(r.byRate).sort((a, b) => b[1].sum - a[1].sum).map(([n, v]) => '<li><span>' + esc(n) + '</span><span>' + wkNum(v.qty) + ' ' + esc(v.unit) + '</span><b>' + wkMoney(v.sum) + '</b></li>')) : '') +
         (r.habits.length ? '<h3 class="st-h">Привычки</h3>' + rows(r.habits.map(h => '<li><span>' + esc(h.name) + '</span><span></span><b>' + h.n + ' из ' + h.of + '</b></li>')) : '') +
@@ -203,7 +202,7 @@ function gsItems() {
         const text = [i.text, (i.tags || []).filter(t => !extractTags(i.text).includes(t)).map(t => '#' + t).join(' '), i.track ? i.track.title + ' ' + i.track.artist : '', (i.files || []).map(f => f.name).join(' ')].filter(Boolean).join('\n');
         add('Идеи', 'lightbulb', first(i.text) || (i.track && i.track.title) || 'Вложение', text, () => openSheet({ title: 'Идея · ' + fmtDate(i.createdAt, true), html: '<p class="gs-full">' + esc(text) + '</p>', actions: [{ label: 'Закрыть' }, { label: 'Изменить', kind: 'primary', onClick: () => { showTab('ideas'); setTimeout(() => editIdea(i.id), 220); } }] }));
     });
-    todos.forEach(t => add('Дела и покупки', t.type === 'task' ? 'task_alt' : 'shopping_cart', t.name, [t.name, t.store, t.done ? 'выполнено' : ''].join(' '), () => showTab('todo')));
+    todos.forEach(t => add('Покупки', 'shopping_cart', t.name, [t.name, t.store, t.done ? 'выполнено' : ''].join(' '), () => showTab('todo')));
     wkList('task').forEach(t => add('Мой день', 'today', t.text, t.text + ' ' + (t.note || ''), () => { showTab('day-plan'); setTimeout(() => wkTaskSheet(t), 220); }));
     wkList('log').forEach(l => add('Сделанная работа', 'payments', l.name + ' · ' + fmtDayKey(l.date, true), l.name + ' ' + (l.note || ''), () => { wkSel = l.date; wkCal = { y: +l.date.slice(0, 4), mo: +l.date.slice(5, 7) - 1 }; showTab('day-cal'); }));
     exList('habit').forEach(h => add('Привычки', 'repeat_habit', h.name, h.name, () => showTab('day-habits')));
@@ -258,10 +257,11 @@ function openGlobalSearch() {
 // ilife_pin = { salt, hash, recovery (хеш запасного кода), diary: true, sovsek: true }
 // =====================================================================================================
 const LK_AWAY_MS = 60000;   // столько можно отсутствовать, не вводя код заново (выбор фото, ответ на звонок)
-const LK_TABS = { diary: 'diary', 'diary-shelf': 'diary', sovsek: 'sovsek' };
+const LK_TABS = { diary: 'diary', 'diary-shelf': 'diary', 'med-mood': 'diary', sovsek: 'sovsek' };
 const LK_NAMES = { diary: 'Дневник', sovsek: 'Мое_совсек' };
 let lkOpen = false, lkHiddenAt = 0;
 function lkCfg() { return LS.get('pin', null); }
+function lkBio() { try { return !!(window.iLifeNative && window.iLifeNative.bioAvailable && window.iLifeNative.bioAvailable()); } catch (e) { return false; } }
 function lkLocked(section) { const c = lkCfg(); return !!c && c[section] !== false && !lkOpen; }
 async function lkHash(code, salt) {
     const text = salt + ':' + code;
@@ -292,6 +292,11 @@ function lkGate(id) {
         if (await lkCheck(input.value)) { lkOpen = true; showTab(id); } else { input.value = ''; toast('Неверный код'); }
     });
     gate.querySelector('[data-forgot]').addEventListener('click', lkForgot);
+    if (lkBio() && lkCfg().bio) {   // отпечаток — только в приложении Android
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.innerHTML = ic('fingerprint') + 'Отпечаток';
+        const ask = () => { window.ilBio = ok => { if (ok) { lkOpen = true; showTab(id); } }; window.iLifeNative.bioAsk(); };
+        b.addEventListener('click', ask); gate.insertBefore(b, gate.querySelector('[data-forgot]'));
+    }
     tab.appendChild(gate);
 }
 function lkForgot() {
@@ -324,7 +329,7 @@ function lkSet() {
         if (code !== $('#lk-new2', node).value) { toast('Коды не совпали'); return false; }
         const salt = uid('s'), rnd = new Uint32Array(1); crypto.getRandomValues(rnd);
         const recovery = String(rnd[0] % 100000000).padStart(8, '0');
-        LS.set('pin', { salt, hash: await lkHash(code, salt), recovery: await lkHash(recovery, salt), diary: old ? old.diary !== false : true, sovsek: old ? old.sovsek !== false : true });
+        LS.set('pin', { salt, hash: await lkHash(code, salt), recovery: await lkHash(recovery, salt), diary: old ? old.diary !== false : true, sovsek: old ? old.sovsek !== false : true, bio: !!(old && old.bio) });
         lkOpen = false; renderLockCard();
         setTimeout(() => openSheet({ title: 'Запишите запасной код', html: '<p class="lk-code">' + recovery + '</p><p class="hint">Он снимет замок, если вы забудете свой код. Второй раз iLife его не покажет.</p>', actions: [{ label: 'Записал', kind: 'primary' }] }), 220);
     } }] });
@@ -335,7 +340,7 @@ function renderLockCard() {
     $('#lock-badge').textContent = c ? 'Включён' : 'Выключен';
     const row = (k) => '<label class="switch-row"><span class="tx"><b>' + LK_NAMES[k] + '</b></span><input type="checkbox" class="switch" data-lk="' + k + '"' + (c[k] !== false ? ' checked' : '') + '></label>';
     box.innerHTML = '<p class="hint">Код спрашивается при входе в раздел и снова, если iLife был свёрнут дольше минуты. Замок действует только на этом устройстве и не шифрует данные и файлы на Google Диске.</p>' +
-        (c ? row('diary') + row('sovsek') + '<div class="btn-group"><button type="button" class="btn" data-lock="now">' + ic('lock') + 'Закрыть сейчас</button><button type="button" class="btn" data-lock="set">Сменить код</button><button type="button" class="btn" data-lock="off">Выключить</button></div>'
+        (c ? row('diary') + row('sovsek') + (lkBio() ? '<label class="switch-row"><span class="tx"><b>Открывать отпечатком пальца</b></span><input type="checkbox" class="switch" data-lk="bio"' + (c.bio ? ' checked' : '') + '></label>' : '') + '<div class="btn-group"><button type="button" class="btn" data-lock="now">' + ic('lock') + 'Закрыть сейчас</button><button type="button" class="btn" data-lock="set">Сменить код</button><button type="button" class="btn" data-lock="off">Выключить</button></div>'
            : '<div class="btn-group"><button type="button" class="btn btn-primary" data-lock="set">' + ic('lock') + 'Включить замок</button></div>');
 }
 function lkRelock() {

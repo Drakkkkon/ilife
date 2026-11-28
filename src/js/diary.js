@@ -75,6 +75,7 @@ function dyPlain(html) {
 function dyLoad() {
     const ed = $('#dy-editor'); if (!ed) return;
     clearTimeout(dySaveT); dyDirty = false;
+    renderDyMood();
     const e = dyGet(dyDay), l = dyDayLabel(dyDay);
     $('#dy-date-main').textContent = l.main; $('#dy-date-sub').textContent = l.sub; $('#dy-date').value = dyDay;
     ed.innerHTML = e ? dyClean(e.html) : '';

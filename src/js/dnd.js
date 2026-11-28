@@ -263,10 +263,10 @@ function dndGameMenu(g) {
             else if (a === 'exp') dndExportGames([g.id]);
             else if (a === 'expx') setTimeout(() => dndExportSheet(g, 'board'), 220);
             else if (a === 'del') {
-                const ok = await confirmSheet('Удалить игру?', '«' + g.title + '» будет удалена вместе с доской, персонажами и сюжетом. Отменить это нельзя.', 'Удалить', true);
+                const ok = await confirmSheet('Удалить игру?', '«' + g.title + '» переедет в корзину («Настройки») на 30 дней вместе с доской, персонажами и сюжетом.', 'Удалить', true);
                 if (!ok) return;
-                const refs = dndMediaRefs([g]); dndGames = dndGames.filter(x => x.id !== g.id); if (dndActiveId === g.id) { dndActiveId = ''; LS.set('dnd_active', ''); }
-                saveDnd(); const still = dndMediaRefs(dndGames); refs.forEach(id => { if (!still.has(id)) BlobDB.del(id); });
+                dndGames = dndGames.filter(x => x.id !== g.id); if (dndActiveId === g.id) { dndActiveId = ''; LS.set('dnd_active', ''); }
+                saveDnd();
                 renderDndGames(); dndRefreshHeaders(); if (typeof dndPagesReload === 'function') dndPagesReload(); toast('Игра удалена');
             }
         })
@@ -611,9 +611,9 @@ function initDndSettings() {
     });
     $('#dnd-clear-all').addEventListener('click', async () => {
         if (!dndGames.length) { toast('Игр нет'); return; }
-        const ok = await confirmSheet('Удалить все игры?', 'Будут удалены все игры, доски, персонажи и сюжеты (' + dndGames.length + '). Лучше сначала сохранить файл. Отменить нельзя.', 'Удалить всё', true);
+        const ok = await confirmSheet('Удалить все игры?', 'Будут удалены все игры, доски, персонажи и сюжеты (' + dndGames.length + '). Они 30 дней будут в корзине («Настройки»).', 'Удалить всё', true);
         if (!ok) return;
-        const refs = dndMediaRefs(dndGames); dndGames = []; dndActiveId = ''; LS.set('dnd_active', ''); saveDnd(); refs.forEach(id => BlobDB.del(id));
+        dndGames = []; dndActiveId = ''; LS.set('dnd_active', ''); saveDnd();
         renderDndGames(); renderDndSettings(); dndRefreshHeaders(); if (typeof dndPagesReload === 'function') dndPagesReload(); toast('Все игры удалены');
     });
 }

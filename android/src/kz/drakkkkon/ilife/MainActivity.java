@@ -6,8 +6,12 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.annotation.TargetApi;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.provider.Settings;
 import android.util.Base64;
 import android.view.View;
@@ -237,7 +241,42 @@ public class MainActivity extends Activity {
         Toast.makeText(this, text, Toast.LENGTH_LONG).show();
     }
 
+    @TargetApi(28)
+    private void askFingerprint() {
+        new BiometricPrompt.Builder(this)
+                .setTitle("iLife")
+                .setNegativeButton("Ввести код", getMainExecutor(), (d, w) -> js("window.ilBio&&ilBio(false)"))
+                .build()
+                .authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+                    @Override
+                    public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                        js("window.ilBio&&ilBio(true)");
+                    }
+
+                    @Override
+                    public void onAuthenticationError(int code, CharSequence message) {
+                        js("window.ilBio&&ilBio(false)");
+                    }
+                });
+    }
+
     private class Bridge {
+        // Отпечаток пальца для «Замка на личное»: сам отпечаток приложение не видит, Android отвечает только «да» или «нет»
+        @JavascriptInterface
+        @SuppressWarnings("deprecation")
+        public boolean bioAvailable() {
+            if (Build.VERSION.SDK_INT >= 29) {
+                BiometricManager manager = getSystemService(BiometricManager.class);
+                return manager != null && manager.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS;
+            }
+            return Build.VERSION.SDK_INT == 28 && getPackageManager().hasSystemFeature(PackageManager.FEATURE_FINGERPRINT);
+        }
+
+        @JavascriptInterface
+        public void bioAsk() {
+            if (Build.VERSION.SDK_INT >= 28) runOnUiThread(MainActivity.this::askFingerprint);
+        }
+
         @JavascriptInterface
         public void notifySchedule(String json) {
             Notify.schedule(getApplicationContext(), json);

@@ -87,11 +87,13 @@ function wkDayState(key, items) {
     return { s: 'plan', total, done };
 }
 function wkTaskModeText(t) {
+    if (t.mode === 'someday') return 'без срока';
     if (t.mode === 'once') return fmtDayKey(t.date, true);
     const per = t.mode === 'every' ? 'через день' : t.mode === 'week' ? (t.wd || []).slice().sort().map(i => MED_WD[i]).join(', ') : 'каждый день';
     return per + ' · с ' + fmtDayKey(t.from, true) + (t.to ? ' по ' + fmtDayKey(t.to, true) : '');
 }
-function wkTaskState(t) { const d = todayKey(); if (t.mode === 'once') return t.date < d ? 'past' : t.date > d ? 'future' : 'now'; return t.to && t.to < d ? 'past' : t.from > d ? 'future' : 'now'; }
+function wkAllDone(t) { return t.mode === 'someday' ? !!t.doneAt : wkSlots(t).every(tm => wkIsDone(t, t.date, tm)); }
+function wkTaskState(t) { const d = todayKey(); if (t.mode === 'someday') return t.doneAt ? 'past' : 'now'; if (t.mode === 'once') return t.date < d && !wkAllDone(t) ? 'now'  : t.date < d ? 'past' : t.date > d ? 'future' : 'now'; return t.to && t.to < d ? 'past' : t.from > d ? 'future' : 'now'; }
 
 // ---------- Рабочее время дня ----------
 function wkDayRec(key) { return wkById('wd' + key); }
@@ -138,9 +140,10 @@ function renderWkTasks() {
     const past = list.filter(t => wkTaskState(t) === 'past'), cur = list.filter(t => wkTaskState(t) !== 'past');
     const row = t => {
         const st = wkTaskState(t), r = t.rateId && wkById(t.rateId);
-        return '<div class="med-plan is-' + st + '" data-id="' + esc(t.id) + '"><span class="med-plan-ico">' + ic(t.mode === 'once' ? 'task_alt' : 'event_available') + '</span>' +
+        const single = t.mode === 'once' || t.mode === 'someday';
+        return '<div class="med-plan is-' + st + (single && wkAllDone(t) ? ' is-done' : '') + '" data-id="' + esc(t.id) + '">' + (single ? '<input type="checkbox" class="check" data-ok aria-label="Выполнено: ' + esc(t.text) + '"' + (wkAllDone(t) ? ' checked' : '') + '>' : '<span class="med-plan-ico">' + ic('event_available') + '</span>') +
             '<div class="med-plan-b"><b>' + esc(t.text) + (r ? ' <span>· ' + esc(r.name) + '</span>' : '') + '</b>' +
-            '<div class="chips">' + (t.times || []).map(x => '<span class="chip">' + ic('schedule') + x + '</span>').join('') + (!(t.times || []).length ? '<span class="chip">без времени</span>' : '') + (st === 'past' ? '<span class="chip">прошло</span>' : st === 'future' ? '<span class="chip is-ok">впереди</span>' : '') + '</div>' +
+            '<div class="chips">' + (t.times || []).map(x => '<span class="chip">' + ic('schedule') + x + '</span>').join('') + (!(t.times || []).length ? '<span class="chip">без времени</span>' : '') + (t.mode === 'once' && !wkAllDone(t) && t.date < todayKey() ? '<span class="chip is-warn">просрочено</span>' : st === 'past' ? '<span class="chip">прошло</span>' : st === 'future' ? '<span class="chip is-ok">впереди</span>' : '') + '</div>' +
             '<small>' + esc(wkTaskModeText(t)) + (t.note ? ' · ' + esc(t.note) : '') + '</small></div>' +
             ((t.times || []).length ? '<button type="button" class="icon-btn" data-bell aria-pressed="' + (t.notify !== false) + '" aria-label="Напоминание" title="Напоминание">' + ic(t.notify !== false ? 'notifications' : 'notifications_off') + '</button>' : '') +
             '<button type="button" class="icon-btn" data-edit aria-label="Изменить" title="Изменить">' + ic('edit') + '</button></div>';
@@ -185,7 +188,7 @@ function wkTaskSheet(task, preset) {
         '<label class="field-label">Время</label><div id="wt-times" class="med-times"></div>' +
         '<div class="chips" id="wt-quick" style="margin-top:0.5rem">' + WK_QUICK.map(q => '<button type="button" class="chip" data-t="' + q.t + '">' + q.n + ' ' + q.t + '</button>').join('') + '<button type="button" class="chip" data-t="">' + ic('add') + 'Своё время</button></div>' +
         '<p class="hint" style="margin:0.375rem 0 0">Без времени — дело на весь день, без напоминания.</p>' +
-        '<label class="field-label">Когда</label><div class="seg" id="wt-mode" role="group" aria-label="Когда"><button type="button" data-m="once">Один раз</button><button type="button" data-m="daily">Каждый день</button><button type="button" data-m="week">По дням</button><button type="button" data-m="every">Через день</button></div>' +
+        '<label class="field-label">Когда</label><div class="seg" id="wt-mode" role="group" aria-label="Когда"><button type="button" data-m="someday">Без срока</button><button type="button" data-m="once">Один раз</button><button type="button" data-m="daily">Каждый день</button><button type="button" data-m="week">По дням</button><button type="button" data-m="every">Через день</button></div>' +
         '<div class="chips med-wd" id="wt-wd" style="margin-top:0.5rem">' + MED_WD.map((n, i) => '<button type="button" class="chip" data-wd="' + i + '">' + n + '</button>').join('') + '</div>' +
         '<div id="wt-once"><label class="field-label" for="wt-date">День</label><input type="date" id="wt-date" value="' + esc(t.date || day) + '"></div>' +
         '<div class="med-row2" id="wt-range"><div><label class="field-label" for="wt-from">С</label><input type="date" id="wt-from" value="' + esc(t.from || day) + '"></div><div><label class="field-label" for="wt-to">По (необязательно)</label><input type="date" id="wt-to" value="' + esc(t.mode === 'once' ? '' : (t.to || '')) + '"></div></div>' +
@@ -200,7 +203,7 @@ function wkTaskSheet(task, preset) {
     };
     const drawMode = () => {
         $$('#wt-mode button', node).forEach(b => b.classList.toggle('is-on', b.dataset.m === mode));
-        $('#wt-wd', node).hidden = mode !== 'week'; $('#wt-once', node).hidden = mode !== 'once'; $('#wt-range', node).hidden = mode === 'once';
+        $('#wt-wd', node).hidden = mode !== 'week'; $('#wt-once', node).hidden = mode !== 'once'; $('#wt-range', node).hidden = mode === 'once' || mode === 'someday';
         $$('#wt-wd [data-wd]', node).forEach(b => b.classList.toggle('is-on', wd.has(+b.dataset.wd)));
     };
     drawTimes(); drawMode();
@@ -223,9 +226,10 @@ function wkTaskSheet(task, preset) {
             if (!text) { toast('Впишите, что сделать'); $('#wt-text', node).focus(); return false; }
             const ts = Array.from(new Set(times.filter(x => /^\d{2}:\d{2}$/.test(x)))).sort();
             const date = $('#wt-date', node).value || day, from = $('#wt-from', node).value || day, to = $('#wt-to', node).value || '';
-            if (mode !== 'once' && to && to < from) { toast('«По» раньше, чем «С»'); return false; }
+            if (mode !== 'once' && mode !== 'someday' && to && to < from) { toast('«По» раньше, чем «С»'); return false; }
             if (mode === 'week' && !wd.size) { toast('Выберите дни недели'); return false; }
-            const rec = { text, note: $('#wt-note', node).value.trim(), times: ts, mode, date: mode === 'once' ? date : '', from: mode === 'once' ? date : from, to: mode === 'once' ? date : to, wd: Array.from(wd).sort(), every: 2, notify: $('#wt-notify', node).checked, rateId: ($('#wt-rate', node) || {}).value || '' };
+            const some = mode === 'someday';
+            const rec = { text, note: $('#wt-note', node).value.trim(), times: some ? [] : ts, mode, date: mode === 'once' ? date : '', from: some ? '' : mode === 'once' ? date : from, to: some ? '' : mode === 'once' ? date : to, wd: Array.from(wd).sort(), every: 2, notify: $('#wt-notify', node).checked, rateId: ($('#wt-rate', node) || {}).value || '' };
             if (isNew) dayplan.push(Object.assign({ id: uid('wt'), kind: 'task', done: {}, createdAt: Date.now(), author: authorName() }, rec));
             else Object.assign(task, rec);
             saveDayPlan(); renderDayPlan();
@@ -436,7 +440,7 @@ async function wkExportIcs() {
     const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//iLife//Moy-den//RU', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:iLife — мой день'];
     let n = 0;
     wkList('task').forEach(t => {
-        if (!(t.times || []).length || wkTaskState(t) === 'past') return;
+        if (!(t.times || []).length || wkTaskState(t) === 'past' || (t.mode === 'once' && t.date < today)) return;
         let start = t.mode === 'once' ? t.date : (t.from > today ? t.from : today);
         if (t.mode !== 'once') { for (let i = 0; i < 400 && !wkTaskOn(t, start); i++) start = medDayAdd(start, 1); if (!wkTaskOn(t, start)) return; }
         const rule = t.mode === 'once' ? '' : (t.mode === 'week' ? 'FREQ=WEEKLY;BYDAY=' + (t.wd || []).slice().sort().map(i => BY[i]).join(',') : 'FREQ=DAILY;INTERVAL=' + (t.mode === 'every' ? 2 : 1)) + (t.to ? ';UNTIL=' + t.to.replace(/-/g, '') + 'T235959' : '');
@@ -468,7 +472,12 @@ function initDayPlan() {
     $('#wk-rate-new').addEventListener('click', () => wkRateSheet(null));
     $('#wk-tasks').addEventListener('click', e => {
         const row = e.target.closest('.med-plan'); if (!row) return; const t = wkById(row.dataset.id); if (!t) return;
-        if (e.target.closest('[data-bell]')) { t.notify = t.notify === false; saveDayPlan(); renderDayPlan(); if (t.notify && !wkNotifyOn()) wkNotifyAsk(); }
+        if (e.target.matches('[data-ok]')) {
+            const on = e.target.checked;
+            if (t.mode === 'someday') { if (on) t.doneAt = Date.now(); else delete t.doneAt; } else wkSlots(t).forEach(tm => wkSetDone(t, t.date, tm, on));
+            saveDayPlan(); renderDayPlan();
+        }
+        else if (e.target.closest('[data-bell]')) { t.notify = t.notify === false; saveDayPlan(); renderDayPlan(); if (t.notify && !wkNotifyOn()) wkNotifyAsk(); }
         else wkTaskSheet(t);
     });
     $('#wk-rates').addEventListener('click', e => { if (e.target.closest('#wk-rate-add')) { wkRateSheet(null); return; } const r = e.target.closest('.wk-rate'); if (r) wkRateSheet(wkById(r.dataset.id)); });

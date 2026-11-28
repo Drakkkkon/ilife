@@ -141,8 +141,7 @@ function openRateSheet(id, watchMode) {
 }
 async function mvDelete(id) {
     const m = mvById(id); if (!m) return;
-    if (!(await confirmSheet('Удалить «' + m.title + '»?', 'Фильм исчезнет из списка на всех ваших устройствах (если подключён Google Диск). Оценка и заметка тоже будут удалены.', 'Удалить', true))) return;
-    if (m.coverId) await BlobDB.del(m.coverId);
+    if (!(await confirmSheet('Удалить «' + m.title + '»?', 'Фильм исчезнет из списка и 30 дней будет в корзине («Настройки»).', 'Удалить', true))) return;
     movies = movies.filter(x => x.id !== id);
     saveMovies(); renderMovies(); toast('Фильм удалён');
 }

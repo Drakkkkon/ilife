@@ -4,17 +4,17 @@
 // служебный воркер (работа без сети).
 // =====================================================================================================
 
-const TABS = ['messages', 'ideas', 'todo', 'movies', 'music', 'scripts', 'sovsek', 'settings', 'diary', 'diary-shelf', 'comics', 'day-plan', 'day-cal', 'day-habits', 'day-people', 'day-stats', 'dnd-games', 'dnd-builder', 'dnd-chars', 'dnd-visual', 'dnd-plot', 'dnd-settings', 'med-rx', 'med-orders', 'med-schedule', 'med-mood'];   // с 2.0.0 — страницы раздела «ДНД» (js/dnd.js), с 2.2.0 — раздела «Лекарства» (js/meds.js)
+const TABS = ['today', 'messages', 'ideas', 'todo', 'movies', 'music', 'scripts', 'sovsek', 'settings', 'diary', 'diary-shelf', 'comics', 'day-plan', 'day-cal', 'day-habits', 'day-people', 'day-stats', 'dnd-games', 'dnd-builder', 'dnd-chars', 'dnd-visual', 'dnd-plot', 'dnd-settings', 'med-rx', 'med-orders', 'med-schedule', 'med-mood'];   // с 2.0.0 — страницы раздела «ДНД» (js/dnd.js), с 2.2.0 — раздела «Лекарства» (js/meds.js)
 // Меню с 2.7.0: главное — «Заметки», «Медиа», «Дневник», «ДНД», «Лекарства», «Настройки». Каждый раздел (кроме «Настроек»)
 // открывает своё меню с кнопкой «Назад»; «Назад» возвращает главное меню, а открытая страница остаётся (html[data-nav]).
 const NAV_GROUPS = {
     notes: ['ideas', 'todo'],
     media: ['movies', 'music', 'scripts', 'sovsek'],
     day: ['day-plan', 'day-cal', 'day-habits', 'day-people', 'day-stats'],   // с 2.10.0: «Мой день» — дела, стоимость работы, календарь (js/dayplan.js)
-    diary: ['diary', 'diary-shelf'],
+    diary: ['diary', 'diary-shelf', 'med-mood'],
     comics: ['comics'],   // с 2.9.0: страницы раздела переключает меню iLife внутри встроенной программы (js/comics.js)
     dnd: ['dnd-games', 'dnd-builder', 'dnd-chars', 'dnd-visual', 'dnd-plot', 'dnd-settings'],
-    med: ['med-rx', 'med-orders', 'med-schedule', 'med-mood']
+    med: ['med-rx', 'med-orders', 'med-schedule']
 };
 function navGroupOf(id) { return Object.keys(NAV_GROUPS).find(g => NAV_GROUPS[g].includes(id)) || ''; }
 function navMarkGroup(g) { $$('[data-group-open]').forEach(b => { const on = b.dataset.groupOpen === g; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); }
@@ -40,14 +40,15 @@ function showTab(id) {
     if (!TABS.includes(id)) id = 'messages';
     $$('.tab').forEach(t => t.classList.toggle('is-active', t.id === id));
     $$('[data-tab]').forEach(b => { if (b.tagName === 'BUTTON') { const on = b.dataset.tab === id; b.classList.toggle('active', on); b.setAttribute('aria-current', on ? 'page' : 'false'); } });
-    $('#fab').classList.toggle('is-hidden', id === 'messages' || id === 'settings' || id === 'sovsek' || id === 'scripts' || id === 'music' || id.startsWith('dnd-') || id.startsWith('med-') || id.startsWith('diary') || id === 'comics' || id.startsWith('day-'));
+    $('#fab').classList.toggle('is-hidden', id === 'today' || id === 'messages' || id === 'settings' || id === 'sovsek' || id === 'scripts' || id === 'music' || id.startsWith('dnd-') || id.startsWith('med-') || id.startsWith('diary') || id === 'comics' || id.startsWith('day-'));
     if (typeof dndNavSync === 'function') dndNavSync(id);   // меню: главное или меню «ДНД» с кнопкой «Назад»
     if (typeof medNavSync === 'function') medNavSync(id);   // …или меню «Лекарства»
     navSync(id);   // с 2.7.0 — общий для всех разделов
     settings.lastTab = id; saveSettings();
     if (document.readyState === 'complete') syncHash(id); else hashTab = id;   // пока страница грузится, адрес не трогаем: иначе Chrome «прокручивает к якорю» #id и сдвигает верх страницы
     window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
-    if (id === 'settings') { renderStorageInfo(); renderSpotifyCard(); renderYoutubeCard(); renderTelegramCard(); renderGoogleCard(); renderMoviesCard(); if (googleClientId() && !gisReady()) loadGis(); }
+    if (id === 'today') renderToday();
+    if (id === 'settings') { renderTrashCard(); renderStorageInfo(); renderSpotifyCard(); renderYoutubeCard(); renderTelegramCard(); renderGoogleCard(); renderMoviesCard(); if (googleClientId() && !gisReady()) loadGis(); }
     if (id === 'messages') chatTabOpened(); else if (typeof chatBadge === 'function') chatBadge();
     if (id === 'ideas') renderTelegramBlock();
     if (id === 'movies') renderMovies();
@@ -58,6 +59,7 @@ function showTab(id) {
     if (id.startsWith('dnd-') && typeof dndTabOpened === 'function') dndTabOpened(id);
     if (id.startsWith('med-') && typeof medTabOpened === 'function') medTabOpened(id);
     if (id.startsWith('diary') && typeof diaryTabOpened === 'function') diaryTabOpened(id);
+    if (id !== 'med-mood' && typeof moodClosePop === 'function') moodClosePop();
     if (id === 'comics' && typeof comicsTabOpened === 'function') comicsTabOpened(); else document.documentElement.removeAttribute('data-cx-reader');
     if (id.startsWith('day-') && typeof dayTabOpened === 'function') dayTabOpened(id);
     if (typeof extraTabOpened === 'function') { extraTabOpened(id); lkGate(id); }   // 2.13.0: привычки, даты, итоги и замок
@@ -86,7 +88,7 @@ function openInstruction(id) {
 }
 function gotoCard(id) {
     const c = document.getElementById(id); if (!c) return;
-    c.classList.remove('is-collapsed');
+    c.classList.remove('is-collapsed'); const box = c.closest('.card'); if (box) box.classList.remove('is-collapsed');
     setTimeout(() => { c.scrollIntoView({ behavior: 'smooth', block: 'start' }); flashEl(c); }, 80);
 }
 
@@ -143,6 +145,8 @@ async function bootstrap() {
     initChat();
     initSettings();
     initCloud();
+    initHome();
+    homeAfterData();   // перенос дел из «Заметок», чистка корзины
     initAccount();   // 2.8.0: общий аккаунт для всех моих сайтов
     initNative();
     let start = (location.hash || '').replace('#', '');

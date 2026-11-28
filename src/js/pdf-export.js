@@ -116,16 +116,13 @@ async function exportIdeasPdf(list, o) {
 function openTodoPdfSheet() {
     if (!todos.length) { toast('Пока нечего выводить в PDF'); return; }
     const html =
-        '<p class="hint" style="margin:0 4px 8px">Список выводится так же, как в приложении: по датам, с галочками, ценами и сроками. У каждой записи указан автор.</p>' +
-        '<label class="opt-row"><input type="radio" name="pdf-kind" value="all" ' + (todoFilter === 'all' ? 'checked' : '') + '><span><b>Всё</b><span class="sub">покупки и дела</span></span></label>' +
-        '<label class="opt-row"><input type="radio" name="pdf-kind" value="buy" ' + (todoFilter === 'buy' ? 'checked' : '') + '><span><b>Только покупки</b></span></label>' +
-        '<label class="opt-row"><input type="radio" name="pdf-kind" value="task" ' + (todoFilter === 'task' ? 'checked' : '') + '><span><b>Только дела</b></span></label>' +
+        '<p class="hint" style="margin:0 4px 8px">Список выводится так же, как в приложении: по датам, с галочками и ценами. У каждой записи указан автор.</p>' +
         '<label class="opt-row"><span style="flex:1"><b>Только невыполненное</b><span class="sub">без отмеченных галочкой</span></span><input type="checkbox" class="switch" id="pdf-active"></label>';
     openSheet({
-        title: 'Дела в PDF', html,
+        title: 'Покупки в PDF', html,
         actions: [{ label: 'Отмена' }, { label: 'Сохранить PDF', kind: 'primary', icon: 'picture_as_pdf', async onClick(s) {
             const btn = $('.btn-primary', s.el); btn.disabled = true; btn.textContent = 'Готовим PDF…';
-            try { await exportTodoPdf({ kind: ($('input[name="pdf-kind"]:checked', s.el) || {}).value || 'all', onlyActive: $('#pdf-active', s.el).checked }); }
+            try { await exportTodoPdf({ kind: 'buy', onlyActive: $('#pdf-active', s.el).checked }); }
             catch (e) { console.error(e); toast('Не удалось собрать PDF'); }
         } }]
     });
@@ -135,7 +132,7 @@ async function exportTodoPdf(o) {
     const accent = pdfAccent();
     const items = todos.filter(i => (o.kind === 'all' || i.type === o.kind) && (!o.onlyActive || !i.done));
     if (!items.length) { toast('По выбранным условиям записей нет'); return; }
-    const pdf = new PdfWriter({ title: 'iLife — Дела и покупки', footer: 'iLife · Дела · ' + authorName() });
+    const pdf = new PdfWriter({ title: 'iLife — Покупки', footer: 'iLife · Покупки · ' + authorName() });
     const buy = items.filter(i => i.type === 'buy'), task = items.filter(i => i.type === 'task');
     const total = buy.reduce((s, i) => s + (i.price ? (priceInTenge(i) || 0) : 0), 0);
     const sum = [];
