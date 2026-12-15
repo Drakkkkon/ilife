@@ -1,0 +1,182 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace ILifeLite
+{
+    // Окно с сайтом iLife. Сам сайт открывается из интернета и обновляется сам (после первого запуска он работает и без сети),
+    // данные хранятся в папке %LOCALAPPDATA%\iLife Lite отдельно от браузера.
+    internal sealed class MainForm : Form
+    {
+        private readonly string home;
+        private readonly string homeOrigin;
+        private readonly WebView2 web = new WebView2();
+        private readonly string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "iLife Lite");
+        private FormWindowState lastState = FormWindowState.Normal;
+        private bool fullscreen;
+        private Rectangle beforeFullscreen;
+        private readonly Updater updater;
+
+        public MainForm(string homeUrl, EventWaitHandle wake)
+        {
+            home = homeUrl;
+            homeOrigin = new Uri(home).GetLeftPart(UriPartial.Authority);
+            Text = "iLife";
+            BackColor = Color.FromArgb(13, 14, 20);
+            MinimumSize = new Size(360, 520);
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            StartPosition = FormStartPosition.CenterScreen;
+            Size = new Size(1280, 840);
+            RestoreWindow();
+            web.Dock = DockStyle.Fill;
+            web.DefaultBackgroundColor = Color.FromArgb(13, 14, 20);
+            Controls.Add(web);
+            updater = new Updater(this, dataDir);
+
+            // вторая попытка запуска — показать это окно
+            var t = new Thread(() => { while (true) { wake.WaitOne(); BeginInvoke((Action)Bring); } }) { IsBackground = true };
+            t.Start();
+
+            Load += async (s, e) => await StartWeb();
+            FormClosing += (s, e) => SaveWindow();
+            Resize += (s, e) => { if (WindowState != FormWindowState.Minimized) lastState = WindowState; };
+        }
+
+        private void Bring()
+        {
+            if (WindowState == FormWindowState.Minimized) WindowState = lastState == FormWindowState.Maximized ? FormWindowState.Maximized : FormWindowState.Normal;
+            Activate();
+        }
+
+        private async System.Threading.Tasks.Task StartWeb()
+        {
+            try
+            {
+                Directory.CreateDirectory(dataDir);
+                var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(dataDir, "WebView2"));
+                await web.EnsureCoreWebView2Async(env);
+            }
+            catch (Exception ex)
+            {
+                // нет WebView2 Runtime (в Windows 10 до 2021 года бывает): предложить поставить
+                var r = MessageBox.Show(this, "Для iLife нужен компонент Microsoft Edge WebView2. Он бесплатный и ставится за минуту.\n\nОткрыть страницу загрузки?\n\n(" + ex.Message + ")", "iLife", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                if (r == DialogResult.Yes) Process.Start(new ProcessStartInfo("https://developer.microsoft.com/microsoft-edge/webview2/#download") { UseShellExecute = true });
+                Close();
+                return;
+            }
+            var core = web.CoreWebView2;
+            core.Settings.AreDevToolsEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            core.Settings.AreDefaultContextMenusEnabled = true;
+            core.Settings.IsZoomControlEnabled = true;
+            core.DocumentTitleChanged += (s, e) => { var tt = core.DocumentTitle; Text = string.IsNullOrEmpty(tt) ? "iLife" : tt; };
+            // чужие адреса — в обычный браузер; вход Google — в окне программы (оно вернёт ответ странице)
+            core.NewWindowRequested += (s, e) =>
+            {
+                if (IsGoogleAuth(e.Uri)) return;
+                e.Handled = true;
+                OpenExternal(e.Uri);
+            };
+            core.NavigationStarting += (s, e) =>
+            {
+                if (IsHome(e.Uri) || e.Uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || e.Uri.StartsWith("about:", StringComparison.OrdinalIgnoreCase)) return;
+                if (IsGoogleAuth(e.Uri)) return;
+                e.Cancel = true;
+                OpenExternal(e.Uri);
+            };
+            // микрофон (диктофон), уведомления и буфер обмена — только для самого iLife
+            core.PermissionRequested += (s, e) =>
+            {
+                bool ok = IsHome(e.Uri) && (e.PermissionKind == CoreWebView2PermissionKind.Microphone || e.PermissionKind == CoreWebView2PermissionKind.Notifications || e.PermissionKind == CoreWebView2PermissionKind.ClipboardRead);
+                e.State = ok ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
+            };
+            core.ContainsFullScreenElementChanged += (s, e) => SetFullscreen(core.ContainsFullScreenElement);
+            core.NavigationCompleted += (s, e) =>
+            {
+                if (e.IsSuccess || e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
+                if (!IsHome(core.Source) && !string.IsNullOrEmpty(core.Source) && !core.Source.StartsWith("about:", StringComparison.OrdinalIgnoreCase) && !core.Source.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return;
+                ShowOffline();
+            };
+            // горячие клавиши (меню нет): F5 / Ctrl+R — обновить (это уже умеет WebView2), F11 — во весь экран, Ctrl+Shift+U — проверить обновление программы.
+            // Клавиши ловит небольшой скрипт на странице iLife и передаёт программе.
+            await core.AddScriptToExecuteOnDocumentCreatedAsync("addEventListener('keydown',function(e){var k=(e.key||'').toLowerCase();if(e.key==='F11'){e.preventDefault();window.chrome.webview.postMessage('fullscreen')}else if(e.ctrlKey&&e.shiftKey&&k==='u'){e.preventDefault();window.chrome.webview.postMessage('update')}},true)");
+            core.WebMessageReceived += (s, e) =>
+            {
+                string m;
+                try { m = e.TryGetWebMessageAsString(); } catch { return; }
+                if (!IsHome(core.Source)) return;
+                if (m == "fullscreen") SetFullscreen(!fullscreen);
+                else if (m == "update") updater.Check(true);
+            };
+            core.Navigate(home);
+            updater.StartTimer();
+        }
+
+        private bool IsHome(string uri)
+        {
+            try { return new Uri(uri).GetLeftPart(UriPartial.Authority).Equals(homeOrigin, StringComparison.OrdinalIgnoreCase); } catch { return false; }
+        }
+
+        private static bool IsGoogleAuth(string uri)
+        {
+            try { var h = new Uri(uri).Host; return h == "accounts.google.com" || (h.StartsWith("accounts.", StringComparison.Ordinal) && h.EndsWith(".google.com", StringComparison.Ordinal)); } catch { return false; }
+        }
+
+        private static void OpenExternal(string uri)
+        {
+            try
+            {
+                var u = new Uri(uri);
+                if (u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "mailto" || u.Scheme == "tg") Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
+            }
+            catch { }
+        }
+
+        private void ShowOffline()
+        {
+            string html = "<!DOCTYPE html><html lang='ru'><meta charset='utf-8'><title>iLife</title><style>html,body{height:100%;margin:0;background:#0d0e14;color:#eceaf4;font:18px/1.5 'Segoe UI',system-ui,sans-serif}main{min-height:100%;display:grid;place-content:center;gap:14px;text-align:center;padding:24px}h1{margin:0;font-weight:300;font-size:34px}p{margin:0;color:#a9a7bc;max-width:30em}a{justify-self:center;margin-top:8px;padding:12px 28px;border-radius:99px;background:#ff8a5b;color:#1a0e0a;font-weight:700;text-decoration:none}</style><body><main><h1>Нет связи с iLife</h1><p>Проверьте интернет и нажмите «Повторить». Если iLife уже открывался на этом компьютере, он может заработать и без сети.</p><a href='" + home + "'>Повторить</a></main></body></html>";
+            web.CoreWebView2.NavigateToString(html);
+        }
+
+        private void SetFullscreen(bool on)
+        {
+            if (on == fullscreen) return;
+            fullscreen = on;
+            if (on) { beforeFullscreen = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds; FormBorderStyle = FormBorderStyle.None; WindowState = FormWindowState.Normal; Bounds = Screen.FromControl(this).Bounds; }
+            else { FormBorderStyle = FormBorderStyle.Sizable; Bounds = beforeFullscreen; if (lastState == FormWindowState.Maximized) WindowState = FormWindowState.Maximized; }
+        }
+
+        private string StateFile { get { return Path.Combine(dataDir, "window.txt"); } }
+
+        private void RestoreWindow()
+        {
+            try
+            {
+                var p = File.ReadAllText(StateFile).Split(';');
+                var r = new Rectangle(int.Parse(p[0]), int.Parse(p[1]), int.Parse(p[2]), int.Parse(p[3]));
+                bool visible = false;
+                foreach (var sc in Screen.AllScreens) if (sc.WorkingArea.IntersectsWith(r)) visible = true;
+                if (visible && r.Width >= 360 && r.Height >= 520) { StartPosition = FormStartPosition.Manual; Bounds = r; }
+                if (p.Length > 4 && p[4] == "1") WindowState = FormWindowState.Maximized;
+            }
+            catch { }
+        }
+
+        private void SaveWindow()
+        {
+            try
+            {
+                Directory.CreateDirectory(dataDir);
+                var r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+                if (fullscreen) r = beforeFullscreen;
+                File.WriteAllText(StateFile, r.X + ";" + r.Y + ";" + r.Width + ";" + r.Height + ";" + (WindowState == FormWindowState.Maximized ? "1" : "0"));
+            }
+            catch { }
+        }
+    }
+}

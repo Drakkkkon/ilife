@@ -13,3 +13,7 @@ node_modules/
 windows/node_modules/
 windows/dist/
 *.exe
+windows-lite/bin/
+windows-lite/obj/
+windows-lite/dist/
+windows-lite/out/
