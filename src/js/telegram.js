@@ -408,7 +408,7 @@ async function tgProcess(msgs, opts) {
 }
 
 // ---------- Способ 1: «Забрать из канала» ----------
-function tgOpenSettings() { showTab('settings'); setTimeout(() => { const c = $('#tg-cfg-card'); if (c) { c.classList.remove('is-collapsed'); collapsedCards.delete('tg-cfg-card'); c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 350); }
+function tgOpenSettings() { showTab('settings'); sgReveal('tg-cfg-card'); setTimeout(() => { const c = $('#tg-cfg-card'); if (c) { c.classList.remove('is-collapsed'); collapsedCards.delete('tg-cfg-card'); c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 350); }
 function tgShowError(title, e) { const t = e && e.message ? e.message : String(e); if (typeof gExplain === 'function') gExplain(title, t); else toast(t, { ms: 7000 }); }
 async function tgSyncFromChannel(opts) {
     opts = opts || {};

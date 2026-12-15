@@ -428,7 +428,7 @@ function initMoviesCard() {
     renderMoviesCard();
 }
 function openMoviesSettings() {
-    showTab('settings');
+    showTab('settings'); sgReveal('movies-cfg-card');
     const c = $('#movies-cfg-card'); if (!c) return;
     c.classList.remove('is-collapsed');
     setTimeout(() => c.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);

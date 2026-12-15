@@ -144,7 +144,7 @@ function openSpotifyPicker() {
             if (!title) { toast('Впишите название песни'); return; }
             result = { title, artist: artist || 'Неизвестный исполнитель', album: '', url: '', remoteCover: '', coverBlob: null, coverUrl: '' }; sheet.close();
         });
-        if (!connected) { $('#sp-go-settings', root).addEventListener('click', () => { sheet.close(); showTab('settings'); setTimeout(() => { const c = $('#spotify-card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 350); }); return; }
+        if (!connected) { $('#sp-go-settings', root).addEventListener('click', () => { sheet.close(); showTab('settings'); sgReveal('spotify-card'); setTimeout(() => { const c = $('#spotify-card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 350); }); return; }
         const msg = $('#sp-msg', root); let recent = [], found = [];
         const fail = e => { msg.textContent = e.message || String(e); };
         $('#sp-now', root).addEventListener('click', async () => {

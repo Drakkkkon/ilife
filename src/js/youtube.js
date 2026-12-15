@@ -179,7 +179,7 @@ function openYoutubePicker() {
         $('#yt-recent', root).addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b && recent[+b.dataset.i]) pick(recent[+b.dataset.i]); });
         // нет ключа — только кнопка в настройки
         if (!hasKey) {
-            $('#yt-go-settings', root).addEventListener('click', () => { sheet.close(); showTab('settings'); setTimeout(() => { const c = $('#yt-card'); if (c) { c.classList.remove('is-collapsed'); c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 350); });
+            $('#yt-go-settings', root).addEventListener('click', () => { sheet.close(); showTab('settings'); sgReveal('yt-card'); setTimeout(() => { const c = $('#yt-card'); if (c) { c.classList.remove('is-collapsed'); c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 350); });
             return;
         }
         // поиск (с запоминанием ответов: переключение режимов и повторные запросы не тратят квоту)

@@ -256,3 +256,13 @@ html[data-skin="projector"] .mma-card input:focus { outline: none; border-color:
 html[data-skin="projector"] .mma-card button { min-height: 2.75rem; padding: 0.375rem 1.125rem; border-radius: 62.4375rem; border: 0.0625rem solid var(--pj-line2); background: transparent; color: var(--pj-paper); }
 html[data-skin="projector"] .mma-card button.mma-main { background: var(--pj-coral); border-color: transparent; color: #1a0e0a; font-weight: 700; box-shadow: 0 0.625rem 1.75rem rgba(255, 138, 91, .28); }
 html[data-skin="projector"] .mma-links a { color: var(--pj-coral-text); }
+
+/* ---------- 6. Настройки по разделам (js/settings-nav.js) ---------- */
+html[data-skin="projector"] .sg-item { border-radius: 1.5rem; background: var(--pj-glass); border: 0.0625rem solid var(--pj-line); color: var(--md-on-surface); }
+html[data-skin="projector"] .sg-item:hover { background: var(--pj-glass2); }
+html[data-skin="projector"] .sg-item.is-on { background: var(--pj-coral-soft); border-color: rgba(255, 138, 91, .35); }
+html[data-skin="projector"] .sg-ico { border-radius: 50%; background: var(--pj-coral-soft); border: 0.0625rem solid rgba(255, 138, 91, .3); color: var(--pj-coral); }
+html[data-skin="projector"] .sg-txt b { font-weight: 500; }
+html[data-skin="projector"] .sg-txt small, html[data-skin="projector"] .sg-chev { color: #a9a6c0; }
+html[data-skin="projector"] .sg-back { background: var(--pj-glass2); border: 0.0625rem solid var(--pj-line2); color: var(--pj-paper); }
+html[data-skin="projector"] .page-title.is-sub { font-weight: 200; letter-spacing: -0.03em; }

@@ -48,7 +48,7 @@ function showTab(id) {
     if (document.readyState === 'complete') syncHash(id); else hashTab = id;   // пока страница грузится, адрес не трогаем: иначе Chrome «прокручивает к якорю» #id и сдвигает верх страницы
     window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
     if (id === 'today') renderToday();
-    if (id === 'settings') { renderTrashCard(); renderStorageInfo(); renderSpotifyCard(); renderYoutubeCard(); renderTelegramCard(); renderGoogleCard(); renderMoviesCard(); if (googleClientId() && !gisReady()) loadGis(); }
+    if (id === 'settings') { sgTabOpened(); renderTrashCard(); renderStorageInfo(); renderSpotifyCard(); renderYoutubeCard(); renderTelegramCard(); renderGoogleCard(); renderMoviesCard(); if (googleClientId() && !gisReady()) loadGis(); }
     if (id === 'messages') chatTabOpened(); else if (typeof chatBadge === 'function') chatBadge();
     if (id === 'ideas') renderTelegramBlock();
     if (id === 'movies') renderMovies();
@@ -67,7 +67,7 @@ function showTab(id) {
 
 // Нажатие на версию (рядом с логотипом): открыть «Настройки → О приложении → Журнал изменений»
 function goToChangelog() {
-    showTab('settings');
+    showTab('settings'); sgReveal('about-card');
     const card = $('#about-card');
     if (card && card.classList.contains('is-collapsed')) { card.classList.remove('is-collapsed'); collapsedCards.delete('about-card'); LS.set('collapsed', Array.from(collapsedCards)); }
     setTimeout(() => {
@@ -83,11 +83,13 @@ function openInstruction(id) {
     const d = document.getElementById(id), card = document.getElementById('links-card'); if (!d || !card) return;
     const away = !$('#settings').classList.contains('is-active');   // ссылка «Инструкция» может стоять на другой странице (например, «Музыка»)
     if (away) showTab('settings');
+    sgReveal('links-card');
     card.classList.remove('is-collapsed'); d.open = true;
     setTimeout(() => { d.scrollIntoView({ behavior: 'smooth', block: 'start' }); flashEl(d); }, away ? 160 : 80);
 }
 function gotoCard(id) {
     const c = document.getElementById(id); if (!c) return;
+    if (typeof sgReveal === 'function') sgReveal(id);
     c.classList.remove('is-collapsed'); const box = c.closest('.card'); if (box) box.classList.remove('is-collapsed');
     setTimeout(() => { c.scrollIntoView({ behavior: 'smooth', block: 'start' }); flashEl(c); }, 80);
 }

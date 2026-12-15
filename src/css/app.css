@@ -1475,3 +1475,44 @@ html[data-layout="compact"] .mobile-nav button .pill .mi { width: 1.25rem; heigh
 .xb-folders { margin-top: 0.25rem; }
 .xb-h { margin: 1rem 0 0.375rem; font-size: 0.9375rem; font-weight: 600; }
 .xb-h:first-of-type { margin-top: 0.5rem; }
+
+/* ---------- 2.17.0. Настройки по разделам (js/settings-nav.js) ---------- */
+.sg-off { display: none !important; }
+.sg-bar { display: none; margin: 0.5rem 0 0; }
+.sg-back {
+    display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2.5rem; padding: 0 1rem 0 0.625rem; border: 0; border-radius: 62.4375rem;
+    background: var(--md-secondary-container); color: var(--md-on-secondary-container); font: inherit; font-size: 0.875rem; font-weight: 500; cursor: pointer;
+}
+.sg-back .mi { width: 1.25rem; height: 1.25rem; }
+.sg-nav { display: flex; flex-direction: column; gap: 0.5rem; }
+.sg-item {
+    display: flex; align-items: center; gap: 0.875rem; width: 100%; padding: 0.875rem 1rem; border: 0; border-radius: 1.5rem; text-align: left;
+    background: var(--md-container); color: var(--md-on-surface); font: inherit; cursor: pointer; transition: background .2s var(--md-ease);
+}
+.sg-item:hover { background: var(--md-container-high); }
+.sg-ico { flex: none; display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 0.875rem; background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.sg-ico .mi { width: 1.375rem; height: 1.375rem; }
+.sg-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
+.sg-txt b { font-size: 1rem; font-weight: 500; }
+.sg-txt small { font-size: 0.8125rem; color: var(--md-on-variant); line-height: 1.3; }
+.sg-chev { flex: none; display: inline-grid; color: var(--md-on-variant); }
+.sg-chev .mi { width: 1.5rem; height: 1.5rem; }
+.sg-item.is-on { background: var(--md-secondary-container); }
+.page-title.is-sub { font-size: clamp(2.25rem, 9vw, 3.5rem); letter-spacing: -0.06rem; }
+
+/* узкий экран: либо список, либо раздел */
+#settings[data-sg-view="home"] .sg-pane { display: none; }
+#settings[data-sg-view="section"] .sg-nav { display: none; }
+#settings[data-sg-view="section"] .sg-bar { display: block; }
+
+/* широкий экран: список слева, блоки справа */
+@media (min-width: 72rem) {
+    .sg { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+    #settings .sg-nav { display: flex !important; position: sticky; top: 1rem; }
+    #settings .sg-bar { display: none !important; }
+    #settings #sg-pane { display: block !important; }
+    .sg-item { padding: 0.625rem 0.875rem; border-radius: 1.25rem; }
+    .sg-ico { width: 2.5rem; height: 2.5rem; }
+    .sg-chev { display: none; }
+    .sg-txt small { font-size: 0.75rem; }
+}
