@@ -202,13 +202,13 @@ function scLibMenu(id) {
 async function scDelete(id) {
     const s = scById(id); if (!s) return;
     if (!(await confirmSheet('Удалить сценарий?', '«' + (s.title || 'Без названия') + '» будет удалён с этого устройства и с Google Диска (при следующей синхронизации). Это нельзя отменить.', 'Удалить', true))) return;
-    scripts = scripts.filter(x => x.id !== id); if (S.open === id) S.open = null; saveScripts(); renderScripts(); toast('Сценарий удалён');
+    scripts = scripts.filter(x => x.id !== id); if (typeof sbDropScript === 'function') sbDropScript(s); if (S.open === id) S.open = null; saveScripts(); renderScripts(); toast('Сценарий удалён');
 }
 
 // =====================================================================================================
 // РЕДАКТОР
 // =====================================================================================================
-const SC_TABS = [{ k: 'text', n: 'Текст', i: 'edit_note' }, { k: 'scenes', n: 'Сцены', i: 'view_list' }, { k: 'chars', n: 'Персонажи', i: 'groups' }, { k: 'beats', n: 'Структура', i: 'format_list_numbered' }, { k: 'notes', n: 'Заметки', i: 'notes' }, { k: 'stats', n: 'Обзор', i: 'bar_chart' }];
+const SC_TABS = [{ k: 'text', n: 'Текст', i: 'edit_note' }, { k: 'scenes', n: 'Сцены', i: 'view_list' }, { k: 'board', n: 'Раскадровка', i: 'image' }, { k: 'chars', n: 'Персонажи', i: 'groups' }, { k: 'beats', n: 'Структура', i: 'format_list_numbered' }, { k: 'notes', n: 'Заметки', i: 'notes' }, { k: 'stats', n: 'Обзор', i: 'bar_chart' }];
 function renderEditor() {
     const s = sc(); if (!s) return;
     const k = scKind(s.kind);
@@ -221,10 +221,10 @@ function renderEditor() {
         '<button type="button" class="icon-btn" data-a="emenu" aria-label="Меню сценария">' + ic('more_vert') + '</button>';
     $('#sc-tabs').innerHTML = SC_TABS.map(t => '<button type="button" data-tab2="' + t.k + '" class="' + (S.tab === t.k ? 'is-on' : '') + '">' + ic(t.i) + '<span>' + t.n + '</span></button>').join('');
     $('#sc-ed').dataset.tab = S.tab;
-    ['text', 'scenes', 'chars', 'beats', 'notes', 'stats'].forEach(t => { const p = $('#sc-p-' + t); if (p) p.hidden = S.tab !== t; });
+    ['text', 'scenes', 'board', 'chars', 'beats', 'notes', 'stats'].forEach(t => { const p = $('#sc-p-' + t); if (p) p.hidden = S.tab !== t; });
     $('#sc-toolbar').hidden = S.tab !== 'text';
-    if (S.tab === 'text') renderText(); else if (S.tab === 'scenes') renderScenes(); else if (S.tab === 'chars') renderChars();
-    else if (S.tab === 'beats') renderBeats(); else if (S.tab === 'notes') renderNotes(); else renderStats();
+    if (S.tab === 'text') renderText(); else if (S.tab === 'scenes') renderScenes(); else if (S.tab === 'board') sbOpenTab(); else if (S.tab === 'chars') renderChars();
+    else if (S.tab === 'beats') renderBeats(); else if (S.tab === 'notes') renderNotes(); else scRenderStats();
     paintToolbar();
 }
 function scSetTab(k) { S.tab = k; hideSugg(); renderEditor(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
@@ -581,7 +581,7 @@ function scInitNotesEvents() {
 }
 
 // ---------- Вкладка «Обзор» ----------
-function renderStats() {
+function scRenderStats() {   // (переименовано в 2.15.0: одноимённая функция в extra.js перекрывала эту и ломала вкладку «Обзор»)
     const s = sc(), host = $('#sc-p-stats'), st = scStats(s);
     const tile = (v, l, ico) => '<div class="stt"><span class="stt-i">' + ic(ico) + '</span><b data-count="' + v + '">0</b><span>' + l + '</span></div>';
     const chars = Array.from(st.chars.entries()).sort((a, b) => b[1].words - a[1].words).slice(0, 8), tot = Math.max(1, st.dialogueWords);
@@ -748,6 +748,7 @@ function initScripts() {
     $('#sc-find-in').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); scFindStep(e.shiftKey ? -1 : 1); } else if (e.key === 'Escape') scToggleFind(); });
     $('#sc-speak-stop').addEventListener('click', scStopSpeech);
     $('#sc-toolbar').addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });   // кнопки панели не отбирают фокус у строки: на телефоне клавиатура не закрывается
+    if (typeof sbInit === 'function') sbInit();
     scInitTextEvents(); scInitScenesEvents(); scInitCharsEvents(); scInitBeatsEvents(); scInitNotesEvents();
     document.addEventListener('keydown', e => {
         if (!S.open || sheetStack.length || !$('#scripts').classList.contains('is-active')) return;

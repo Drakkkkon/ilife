@@ -8,3 +8,8 @@ desktop.ini
 node_modules/
 # архивы версий хранятся на Google Диске, не в репозитории
 *.zip
+
+# Windows-оболочка: сборка и готовые установщики не хранятся в репозитории
+windows/node_modules/
+windows/dist/
+*.exe

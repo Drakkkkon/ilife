@@ -303,6 +303,40 @@ public class MainActivity extends Activity {
             });
         }
 
+        // Запрос к программе в домашней сети (Forge, Local Dream): ответ приходит в window.ilHttp({ id, status, body | error })
+        @JavascriptInterface
+        public void httpFetch(String id, String url, String method, String headersJson, String body) {
+            new Thread(() -> {
+                JSONObject out = new JSONObject();
+                try {
+                    out.put("id", id);
+                    java.util.Map<String, String> headers = new java.util.HashMap<>();
+                    try {
+                        JSONObject h = new JSONObject(headersJson == null || headersJson.isEmpty() ? "{}" : headersJson);
+                        java.util.Iterator<String> keys = h.keys();
+                        while (keys.hasNext()) {
+                            String k = keys.next();
+                            headers.put(k, h.getString(k));
+                        }
+                    } catch (Exception ignored) {
+                    }
+                    LocalHttp.Result r = LocalHttp.fetch(url, method, headers, body);
+                    if (r.error != null) out.put("error", r.error);
+                    else {
+                        out.put("status", r.status);
+                        out.put("body", r.body);
+                    }
+                } catch (Exception e) {
+                    try {
+                        out.put("error", String.valueOf(e.getMessage()));
+                    } catch (Exception ignored) {
+                    }
+                }
+                final String json = out.toString();
+                runOnUiThread(() -> js("window.ilHttp&&ilHttp(" + json + ")"));
+            }).start();
+        }
+
         @JavascriptInterface
         public void notifyTest() {
             Notify.test(getApplicationContext());

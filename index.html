@@ -29,6 +29,7 @@
     <link rel="stylesheet" href="css/meds.css">
     <link rel="stylesheet" href="css/diary.css">
     <link rel="stylesheet" href="css/extra.css">
+    <link rel="stylesheet" href="css/projector.css">
     <!-- Шрифт Android (Pixel): Google Sans Flex. Если не загрузится (нет интернета) — Roboto и системный -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -525,6 +526,7 @@
                     </div>
                     <div id="sc-p-text"><div id="sc-text" class="sc-doc"></div></div>
                     <div id="sc-p-scenes" hidden></div>
+                    <div id="sc-p-board" hidden></div>
                     <div id="sc-p-chars" hidden></div>
                     <div id="sc-p-beats" hidden></div>
                     <div id="sc-p-notes" hidden></div>
@@ -1174,6 +1176,22 @@
                         <div class="theme-grid" id="theme-grid"></div>
                         <div class="sp-section" style="margin-top:20px"><i data-i="text_fields"></i> Шрифт</div>
                         <div class="font-grid" id="font-grid"></div>
+                        <div class="sp-section" style="margin-top:20px"><i data-i="menu"></i> Меню на телефоне</div>
+                        <div class="seg" id="menu-seg" role="group" aria-label="Меню на телефоне">
+                            <button type="button" data-menu="side"><i data-i="menu"></i><span>Боковое</span></button>
+                            <button type="button" data-menu="bottom"><i data-i="view_module"></i><span>Нижнее</span></button>
+                        </div>
+                        <p class="hint" style="margin-top:0.5rem">Боковое меню выезжает слева: кнопка в углу или смахивание от левого края экрана. Как на компьютере.</p>
+                    </div>
+                </div>
+
+                <!-- Рисунки раскадровки: движки ИИ-генерации кадров (js/storyboard.js) -->
+                <div class="card" id="sb-card">
+                    <h3 class="card-title"><span class="ico"><i data-i="image"></i></span><span class="ttl">Рисунки раскадровки</span><span class="badge" id="sb-badge">Cloudflare</span>
+                        <button type="button" class="icon-btn card-toggle" aria-label="Свернуть или развернуть блок"><i data-i="expand_less"></i></button></h3>
+                    <div class="card-body">
+                        <p class="hint" style="margin-bottom:0.875rem">Чем рисовать черновые кадры на странице «Сценарии → Раскадровка»: из интернета (есть бесплатные) или у себя, на компьютере и телефоне.</p>
+                        <div id="sb-box"></div>
                     </div>
                 </div>
 
@@ -1256,6 +1274,16 @@
 
                         <div id="changelog" class="changelog">
                         <h4 class="cl-head"><i data-i="history"></i>Журнал изменений</h4>
+                        <div class="cl-version">
+                            <h4>2.15.0 <span class="cl-tag">Дизайн «Проектор», раскадровка с ИИ, боковое меню на телефоне</span></h4>
+                            <ul>
+                                <li><b>Тема «Проектор»</b> — тёмная, со стеклом и коралловым акцентом; включается в «Настройках → Темы», прежние темы остаются.</li>
+                                <li><b>Раскадровка</b> в «Сценариях»: ИИ рисует черновые кадры по описанию. Выбор стиля, крупности, ракурса героя (анфас, профиль…), угла камеры, света и формата кадра.</li>
+                                <li><b>Движки:</b> Cloudflare и AI Horde (бесплатно), Gemini и OpenAI (платно), Forge на компьютере, Local Dream на телефоне. Инструкция — внизу «Настроек».</li>
+                                <li><b>Меню на телефоне</b> — боковое, как на компьютере (можно вернуть нижнее в «Настройках»).</li>
+                                <li><b>Программа для Windows</b> с мастером установки (iLife_Setup).</li>
+                            </ul>
+                        </div>
                         <div class="cl-version">
                             <h4>2.14.0 <span class="cl-tag">«Сегодня», корзина, меню, порядок в разделах</span></h4>
                             <ul>
@@ -1651,6 +1679,17 @@
                                 <li><a class="lk-a" href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer"><i data-i="open_in_new"></i><span><b>@BotFather — бот для комиксов</b><small>отдельный бот: токен вписывается в «Комиксы → Настройки → Интернет»</small></span></a></li>
                                 <li><a class="lk-a" href="https://dash.cloudflare.com" target="_blank" rel="noopener noreferrer"><i data-i="open_in_new"></i><span><b>Cloudflare — мост (по желанию)</b><small>браузер по сайтам и файлы Telegram без ограничений браузера</small></span></a></li>
                             </ul></section>
+                            <section class="lk-group"><h4><i data-i="image"></i>Рисунки раскадровки</h4><ul class="lk-list">
+                                <li><a class="lk-a" href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener noreferrer"><i data-i="open_in_new"></i><span><b>Cloudflare — регистрация</b><small>dash.cloudflare.com/sign-up — бесплатные рисунки через мост</small></span></a></li>
+                                <li><a class="lk-a" href="https://dash.cloudflare.com/?to=/:account/workers-and-pages" target="_blank" rel="noopener noreferrer"><i data-i="open_in_new"></i><span><b>Cloudflare — Workers и Pages</b><small>здесь создаётся мост</small></span></a></li>
+                                <li><a class="lk-a" href="https://developers.cloudflare.com/workers-ai/platform/pricing/" target="_blank" rel="noopener noreferrer"><i data-i="open_in_new"></i><span><b>Workers AI — лимиты и цены</b><small>сколько бесплатно в день</small></span></a></li>
+                                <li><a class="lk-a" href="https://aihorde.net/register" target="_blank" rel="noopener noreferrer"><i data-i="open_in_new"></i><span><b>AI Horde — свой ключ</b><small>aihorde.net/register — бесплатно, очередь короче</small></span></a></li>
+                                <li><a class="lk-a" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer"><i data-i="open_in_new"></i><span><b>Gemini — ключ (платно для картинок)</b><small>aistudio.google.com/apikey</small></span></a></li>
+                                <li><a class="lk-a" href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer"><i data-i="open_in_new"></i><span><b>OpenAI — ключ (платно)</b><small>platform.openai.com/api-keys</small></span></a></li>
+                                <li><a class="lk-a" href="https://github.com/lllyasviel/stable-diffusion-webui-forge" target="_blank" rel="noopener noreferrer"><i data-i="open_in_new"></i><span><b>Stable Diffusion WebUI Forge</b><small>для компьютера с видеокартой</small></span></a></li>
+                                <li><a class="lk-a" href="https://github.com/xororz/local-dream" target="_blank" rel="noopener noreferrer"><i data-i="open_in_new"></i><span><b>Local Dream</b><small>Stable Diffusion на телефоне Android</small></span></a></li>
+                                <li><a class="lk-a" href="https://ollama.com" target="_blank" rel="noopener noreferrer"><i data-i="open_in_new"></i><span><b>Ollama</b><small>ollama.com — картинки на Windows пока не умеет</small></span></a></li>
+                            </ul></section>
                             <section class="lk-group"><h4><i data-i="link"></i>GitHub</h4><ul class="lk-list">
                                 <li><a class="lk-a" href="https://github.com/Drakkkkon/ilife" target="_blank" rel="noopener noreferrer"><i data-i="open_in_new"></i><span><b>Репозиторий iLife</b><small>github.com/Drakkkkon/ilife</small></span></a></li>
                                 <li><a class="lk-a" href="https://github.com/Drakkkkon/ilife/upload/main" target="_blank" rel="noopener noreferrer"><i data-i="open_in_new"></i><span><b>Загрузить файлы новой версии</b><small>Add file → Upload files</small></span></a></li>
@@ -1896,6 +1935,45 @@
                                 <p class="hint">Рисунки эмодзи у Miro и у вашего устройства могут отличаться, поэтому похожие значки (например, разные лица) иногда путаются. Цвета и места сохраняются, а отдельные клетки легко поправить кистью.</p>
                             </div>
                         </details>
+                        <details class="fold" id="instr-sb">
+                            <summary><i data-i="help"></i>Рисунки раскадровки: как подключить — пошагово</summary>
+                            <div class="fold-body">
+                                <p class="instr-back"><button type="button" class="linkbtn" data-card="sb-card"><i data-i="arrow_upward"></i>К блоку «Рисунки раскадровки»</button></p>
+                                <p><b>Вариант 1. Бесплатно из интернета: Cloudflare (рекомендуется)</b></p>
+                                <ol class="steps">
+                                    <li>Зарегистрируйтесь на <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com</a> (бесплатный тариф).</li>
+                                    <li>Раздел <b>Workers &amp; Pages</b> → <b>Create</b> → <b>Create Worker</b>, имя — например <code>ilife-art</code> → <b>Deploy</b>.</li>
+                                    <li>Нажмите <b>Edit code</b>, удалите всё, вставьте код ниже и нажмите <b>Deploy</b>.</li>
+                                    <li>Откройте <b>Settings → Bindings → Add → Workers AI</b>, имя переменной — <code>AI</code>, сохраните.</li>
+                                    <li>По желанию защита: <b>Settings → Variables and secrets → Add</b>, тип Secret, имя <code>KEY</code>, значение — любое слово. Это же слово впишите в поле «Секрет моста».</li>
+                                    <li>Скопируйте адрес вида <code>https://ilife-art….workers.dev</code> в поле «Адрес моста» и нажмите «Проверить связь».</li>
+                                </ol>
+                                <p><button type="button" class="btn" id="sb-copy-worker"><i data-i="content_copy"></i>Скопировать код моста</button></p>
+                                <pre class="sbd-code" id="sb-worker" tabindex="0"></pre>
+                                <p class="hint">Бесплатно Cloudflare даёт 10 000 «нейронов» в день, этого хватает примерно на 170 картинок; счётчик обнуляется в 05:00 по Алматы. Условия могут измениться — актуальные цифры на странице «Workers AI — лимиты и цены». Мост также переводит ваше описание на английский: так картинки точнее.</p>
+                                <p><b>Вариант 2. AI Horde (бесплатно, без регистрации)</b></p>
+                                <ol class="steps">
+                                    <li>Выберите движок «AI Horde» — ключ <code>0000000000</code> уже вписан.</li>
+                                    <li>Очередь бывает долгой. Описание кадра видят чужие компьютеры добровольцев, поэтому личное не пишите.</li>
+                                    <li>Свой бесплатный ключ на <a href="https://aihorde.net/register" target="_blank" rel="noopener">aihorde.net/register</a> ускоряет очередь.</li>
+                                </ol>
+                                <p><b>Вариант 3. На компьютере: Forge</b></p>
+                                <ol class="steps">
+                                    <li>Установите <a href="https://github.com/lllyasviel/stable-diffusion-webui-forge" target="_blank" rel="noopener">Stable Diffusion WebUI Forge</a> по инструкции на странице проекта и скачайте любую модель Stable Diffusion 1.5 (подходит для видеокарт с 6 ГБ памяти).</li>
+                                    <li>В файле <code>webui-user.bat</code> в строке <code>COMMANDLINE_ARGS=</code> впишите <code>--api --cors-allow-origins=*</code> (для телефона добавьте ещё <code>--listen</code>) и запустите Forge.</li>
+                                    <li>Движок «Forge», адрес <code>http://127.0.0.1:7860</code> → «Проверить связь».</li>
+                                    <li><b>С телефона по Wi-Fi:</b> телефон и компьютер в одной сети; в адресе — IP компьютера (команда <code>ipconfig</code>, например <code>http://192.168.0.15:7860</code>); разрешите Forge в брандмауэре Windows для частной сети. В приложении iLife для Android это заработает после выхода нового APK, в браузере телефона такой адрес блокируется.</li>
+                                </ol>
+                                <p><b>Вариант 4. На телефоне: Local Dream</b></p>
+                                <ol class="steps">
+                                    <li>Скачайте <a href="https://github.com/xororz/local-dream" target="_blank" rel="noopener">Local Dream</a> (APK из раздела Releases), откройте и загрузите модель.</li>
+                                    <li>Оставьте программу запущенной, в iLife выберите «Local Dream на телефоне», адрес <code>http://127.0.0.1:8081</code> → «Проверить связь».</li>
+                                    <li>На процессорах без быстрого ускорителя (например, Snapdragon 680) картинка рисуется заметно медленнее: сколько именно, покажет проба на вашем телефоне.</li>
+                                </ol>
+                                <p><b>Платно: Gemini и OpenAI.</b> Выберите движок и вставьте ключ. Названия моделей можно поменять в полях, если сервис выпустит новые.</p>
+                                <p><b>Ollama.</b> Картинки в нём пока работают только на macOS, поэтому этот движок оставлен на будущее.</p>
+                            </div>
+                        </details>
                         <details class="fold" id="instr-apk">
                             <summary><i data-i="help"></i>Приложение для Android и уведомления</summary>
                             <div class="fold-body">
@@ -2090,6 +2168,7 @@
     <script src="js/movies.js"></script>
     <script src="js/songs.js"></script>
     <script src="js/scripts.js"></script>
+    <script src="js/storyboard.js"></script>
     <script src="js/dnd.js"></script>
     <script src="js/dnd-board.js"></script>
     <script src="js/dnd-board-ui.js"></script>
@@ -2125,6 +2204,7 @@
     <script src="js/settings.js"></script>
     <script src="js/mm-account.js"></script>
     <script src="js/account.js"></script>
+    <script src="js/drawer.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

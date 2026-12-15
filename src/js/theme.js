@@ -34,7 +34,13 @@ const PALETTES = [
       primary: '#ffafcf', onPrimary: '#5e0033', primaryContainer: '#8d0053', secondaryContainer: '#643a4b',
       surface: '#191114', surfaceLowest: '#150b0f', surfaceContainer: '#251e20', surfaceHigh: '#30282b', surfaceHighest: '#3b3336',
       onSurface: '#eae0e3', onSurfaceVariant: '#d4c2c8', outline: '#9d8c92', outlineVariant: '#524348', income: '#80d485', expense: '#ffb4a9',
-      tertiary: '#ffb597', tertiaryContainer: '#773215', onTertiaryContainer: '#ffdbcd' }
+      tertiary: '#ffb597', tertiaryContainer: '#773215', onTertiaryContainer: '#ffdbcd' },
+    // «Проектор» (2.15.0): тёмная, стеклянные панели, коралловый акцент, шрифт Onest (css/projector.css, html[data-skin="projector"])
+    { id: 'projector', name: 'Проектор', v: 'projector', dark: true, skin: 'projector', font: 'onest',
+      primary: '#ff8a5b', onPrimary: '#1a0e0a', primaryContainer: '#5a2a18', secondaryContainer: '#2b2942',
+      surface: '#0d0e14', surfaceLowest: '#0a0b10', surfaceContainer: '#161823', surfaceHigh: '#1e2030', surfaceHighest: '#282b3f',
+      onSurface: '#eceaf4', onSurfaceVariant: '#a9a7bc', outline: '#7c7a92', outlineVariant: '#34364a', income: '#7fd9a6', expense: '#ff8f86',
+      tertiary: '#b7a3ff', tertiaryContainer: '#3a3160', onTertiaryContainer: '#e4dcff' }
 ];
 function paletteById(id) { return PALETTES.find(p => p.id === id) || PALETTES[0]; }
 
@@ -53,6 +59,7 @@ function applyTheme(id) {
     root.dataset.mode = p.dark ? 'dark' : 'light';
     if (typeof comicsThemeChanged === 'function') setTimeout(comicsThemeChanged, 0);   // «Комиксы» (2.9.0) берут цвета темы
     root.dataset.variant = p.v;
+    if (p.skin) root.dataset.skin = p.skin; else delete root.dataset.skin;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', p.surface);
     settings.theme = p.id;
@@ -62,6 +69,7 @@ function applyTheme(id) {
 const FONTS = [
     { id: 'google-sans-flex', name: 'Google Sans Flex', stack: "'Google Sans Flex', 'Google Sans', 'Roboto Flex', 'Roboto', 'Noto Sans', system-ui, sans-serif", css: 'Google+Sans+Flex:wght@400;500;700' },
     { id: 'roboto-flex', name: 'Roboto Flex', stack: "'Roboto Flex', 'Roboto', 'Noto Sans', system-ui, sans-serif", css: 'Roboto+Flex:wght@400;500;700' },
+    { id: 'onest', name: 'Onest', stack: "'Onest', 'Google Sans Flex', 'Roboto', 'Noto Sans', system-ui, sans-serif", css: 'Onest:wght@200;300;400;500;600;700' },
     { id: 'system', name: 'Системный', stack: "system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif", css: '' }
 ];
 function applyFont(id) {
@@ -102,6 +110,7 @@ function applyLayout() {
     const pct = currentScale();
     const remWidth = window.innerWidth / (16 * pct / 100);
     document.documentElement.dataset.layout = remWidth <= 48 ? 'compact' : 'wide';
+    document.documentElement.dataset.menu = settings.menu === 'bottom' ? 'bottom' : 'side';   // 2.15.0: на телефоне меню боковое (как на ПК) или нижнее
 }
 function setScale(pct, mode) {
     settings.scaleMode = mode || 'manual';
@@ -114,6 +123,12 @@ function setScale(pct, mode) {
 window.addEventListener('resize', debounce(() => { if (settings.scaleMode === 'auto') applyScale(); else applyLayout(); if (typeof refreshScaleUI === 'function') refreshScaleUI(); }, 80));
 window.addEventListener('orientationchange', () => setTimeout(() => { if (settings.scaleMode === 'auto') applyScale(); else applyLayout(); }, 200));
 
+// 2.15.0: один раз включаем новый дизайн «Проектор» и боковое меню; прежние темы остаются в «Настройках», вернуть их можно в любой момент
+if (!settings.v215) {
+    settings.v215 = true; settings.menu = settings.menu || 'side';
+    settings.theme = 'projector'; settings.font = 'onest'; settings.fresh215 = true;
+    LS.set('settings', settings);
+}
 // Применяется до отрисовки страницы, чтобы не было мигания
 applyTheme(settings.theme);
 applyFont(settings.font);

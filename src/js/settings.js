@@ -137,8 +137,14 @@ function renderThemes() {
     $('#font-grid').innerHTML = FONTS.map(f => '<button type="button" class="font-card' + (f.id === settings.font ? ' is-active' : '') + '" data-font="' + f.id + '"><b>' + esc(f.name) + '</b><span style="font-family:' + f.stack.replace(/"/g, "'") + '">Аа Әә 123 ₸</span></button>').join('');
 }
 function initLook() {
-    $('#theme-grid').addEventListener('click', e => { const b = e.target.closest('[data-theme]'); if (!b) return; applyTheme(b.dataset.theme); saveSettings(); renderThemes(); });
+    $('#theme-grid').addEventListener('click', e => { const b = e.target.closest('[data-theme]'); if (!b) return; applyTheme(b.dataset.theme); const pl = paletteById(b.dataset.theme); if (pl.font) applyFont(pl.font); else if (settings.font === 'onest') applyFont('google-sans-flex'); saveSettings(); renderThemes(); });
     $('#font-grid').addEventListener('click', e => { const b = e.target.closest('[data-font]'); if (!b) return; applyFont(b.dataset.font); saveSettings(); renderThemes(); });
+    const seg = $('#menu-seg');
+    if (seg) {
+        const paint = () => $$('[data-menu]', seg).forEach(b => { const on = b.dataset.menu === (settings.menu === 'bottom' ? 'bottom' : 'side'); b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); });
+        seg.addEventListener('click', e => { const b = e.target.closest('[data-menu]'); if (!b) return; settings.menu = b.dataset.menu; saveSettings(); applyLayout(); paint(); });
+        paint();
+    }
     renderThemes();
 }
 

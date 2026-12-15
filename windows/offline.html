@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>iLife</title>
+<style>
+html,body{height:100%;margin:0;background:#0d0e14;color:#eceaf4;font:18px/1.5 system-ui,'Segoe UI',sans-serif}
+main{min-height:100%;display:grid;place-content:center;gap:14px;text-align:center;padding:24px}
+h1{margin:0;font-weight:300;font-size:34px;letter-spacing:-.02em}
+p{margin:0;color:#a9a7bc;max-width:30em}
+button{justify-self:center;margin-top:8px;min-height:46px;padding:0 28px;border:0;border-radius:99px;background:#ff8a5b;color:#1a0e0a;font:inherit;font-weight:700;cursor:pointer}
+button:focus-visible{outline:3px solid #b7a3ff;outline-offset:3px}
+</style></head>
+<body><main>
+<h1>Нет связи с iLife</h1>
+<p>Проверьте интернет и нажмите «Повторить». Если iLife уже открывался на этом компьютере, он может заработать и без сети.</p>
+<button id="r" type="button" autofocus>Повторить</button>
+</main>
+<script>
+var home = new URLSearchParams(location.search).get('home') || 'https://drakkkkon.github.io/ilife/';
+document.getElementById('r').onclick = function () { location.href = home; };
+</script></body></html>
