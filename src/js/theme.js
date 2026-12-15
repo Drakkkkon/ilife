@@ -37,10 +37,10 @@ const PALETTES = [
       tertiary: '#ffb597', tertiaryContainer: '#773215', onTertiaryContainer: '#ffdbcd' },
     // «Проектор» (2.15.0): тёмная, стеклянные панели, коралловый акцент, шрифт Onest (css/projector.css, html[data-skin="projector"])
     { id: 'projector', name: 'Проектор', v: 'projector', dark: true, skin: 'projector', font: 'onest',
-      primary: '#ff8a5b', onPrimary: '#1a0e0a', primaryContainer: '#5a2a18', secondaryContainer: '#2b2942',
+      primary: '#ff8a5b', onPrimary: '#1a0e0a', primaryContainer: '#4a2a20', secondaryContainer: '#2a2c3d',
       surface: '#0d0e14', surfaceLowest: '#0a0b10', surfaceContainer: '#161823', surfaceHigh: '#1e2030', surfaceHighest: '#282b3f',
       onSurface: '#eceaf4', onSurfaceVariant: '#a9a7bc', outline: '#7c7a92', outlineVariant: '#34364a', income: '#7fd9a6', expense: '#ff8f86',
-      tertiary: '#b7a3ff', tertiaryContainer: '#3a3160', onTertiaryContainer: '#e4dcff' }
+      tertiary: '#b7a3ff', tertiaryContainer: '#2b2745', onTertiaryContainer: '#e4dcff' }
 ];
 function paletteById(id) { return PALETTES.find(p => p.id === id) || PALETTES[0]; }
 

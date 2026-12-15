@@ -143,3 +143,116 @@ html[data-mode="dark"] .sbd-pic { background: #1a1b26; color: var(--md-on-varian
 .sbd-chk { display: flex; align-items: flex-start; gap: 0.5rem; margin-top: 0.875rem; font-size: 0.875rem; color: var(--md-on-variant); cursor: pointer; }
 .sbd-chk input { margin-top: 0.25rem; accent-color: var(--md-primary); }
 .sbd-code { margin: 0.5rem 0 0.75rem; padding: 0.75rem; max-height: 16rem; overflow: auto; border-radius: 0.875rem; background: var(--md-container); color: var(--md-on-surface); font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 0.75rem; line-height: 1.5; white-space: pre; user-select: all; }
+
+
+/* ---------- Иконки: в «Проекторе» вместо залитых Material — тонкие линейные (icons-line.js) ---------- */
+.mi .ic-l { display: none; }
+html[data-skin="projector"] .mi .ic-f { display: none; }
+html[data-skin="projector"] .mi .ic-l { display: inline; }
+
+
+/* =========================================================================
+   5. ПОЛНЫЙ ОБЛИК «ПРОЕКТОРА» (2.16.0): не только цвета — форма всех компонентов по макету C.
+   Стекло (белый 6% и линия 12%), круглые и «таблеточные» кнопки без теней Material, тонкие заголовки, узкая лента меню на компьютере,
+   круглая плавающая кнопка, линейные иконки. Остальные темы эти правила не затрагивают.
+   ========================================================================= */
+html[data-skin="projector"] {
+    --pj-glass: rgba(255, 255, 255, .06); --pj-glass2: rgba(255, 255, 255, .1); --pj-line: rgba(255, 255, 255, .12); --pj-line2: rgba(255, 255, 255, .22);
+    --pj-coral: #ff8a5b; --pj-coral-soft: rgba(255, 138, 91, .16); --pj-coral-text: #ffb394; --pj-lav: #b7a3ff; --pj-paper: #eceaf4; --pj-ink: #14151c;
+}
+/* заголовки страниц: крупные и тонкие */
+html[data-skin="projector"] .page-title { font-weight: 200; letter-spacing: -0.035em; line-height: 1.04; }
+html[data-skin="projector"][data-layout="wide"] .page-title { font-size: clamp(3.25rem, 6vw, 4.75rem); }
+html[data-skin="projector"][data-layout="compact"] .page-title { font-size: clamp(2.25rem, 11vw, 3rem); }
+html[data-skin="projector"] .page-head { margin: 1.25rem 0 1.25rem; }
+
+/* карточки: стеклянный лист с тонкой линией, без заливки Material */
+html[data-skin="projector"] .card { border-radius: 1.75rem; background: var(--pj-glass); border: 0.0625rem solid var(--pj-line); padding: 1.375rem; }
+html[data-skin="projector"] .card-title { font-size: 1.125rem; font-weight: 600; letter-spacing: -0.005em; gap: 0.875rem; }
+html[data-skin="projector"] .card-title .ico { width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--pj-coral-soft); border: 0.0625rem solid rgba(255, 138, 91, .3); color: var(--pj-coral); }
+html[data-skin="projector"] .card-title .ico .mi { width: 1.25rem; height: 1.25rem; }
+html[data-skin="projector"] .card-toggle { border: 0.0625rem solid var(--pj-line); }
+html[data-skin="projector"] .badge { border-radius: 62.4375rem; background: var(--pj-glass2); color: #cfcbe6; border: 0.0625rem solid var(--pj-line); font-weight: 500; }
+html[data-skin="projector"] .mv-banner { background: var(--pj-glass); border: 0.0625rem solid var(--pj-line); color: var(--md-on-surface); border-radius: 1.75rem; }
+html[data-skin="projector"] .mv-banner > .mi { color: var(--pj-coral); }
+html[data-skin="projector"] .empty .ico-big { width: 5rem; height: 5rem; border-radius: 50%; background: var(--pj-coral-soft); border: 0.0625rem solid rgba(255, 138, 91, .28); color: var(--pj-coral); }
+html[data-skin="projector"] .empty b { font-weight: 600; }
+
+/* кнопки: основная — коралловая таблетка, остальные — «призрачные» с линией */
+html[data-skin="projector"] .btn { min-height: 2.75rem; padding: 0.375rem 1.125rem; border: 0.0625rem solid var(--pj-line2); background: transparent; color: var(--pj-paper); font-weight: 500; box-shadow: none; }
+html[data-skin="projector"] .btn:hover { background: rgba(255, 255, 255, .08); box-shadow: none; }
+html[data-skin="projector"] .btn:active { border-radius: 62.4375rem; transform: translateY(0.0625rem); box-shadow: none; }
+html[data-skin="projector"] .btn-primary { border-color: transparent; background: var(--pj-coral); color: #1a0e0a; font-weight: 700; box-shadow: 0 0.625rem 1.75rem rgba(255, 138, 91, .28); }
+html[data-skin="projector"] .btn-primary:hover { background: #ff9a70; box-shadow: 0 0.75rem 2rem rgba(255, 138, 91, .42); transform: translateY(-0.0625rem); }
+html[data-skin="projector"] .btn-tertiary { background: var(--pj-glass2); border-color: var(--pj-line); }
+html[data-skin="projector"] .btn-text { border-color: transparent; color: var(--pj-coral-text); }
+html[data-skin="projector"] .btn-text:hover { background: var(--pj-coral-soft); }
+html[data-skin="projector"] .btn-danger { background: transparent; border-color: rgba(255, 143, 134, .45); color: #ff9d95; }
+html[data-skin="projector"] .btn-danger:hover { background: rgba(255, 143, 134, .12); }
+html[data-skin="projector"] .icon-btn { border-radius: 50%; color: #b9b7cc; }
+html[data-skin="projector"] .icon-btn:hover { background: rgba(255, 255, 255, .09); box-shadow: none; color: var(--pj-paper); }
+html[data-skin="projector"] .icon-btn.tonal { background: var(--pj-glass); border: 0.0625rem solid var(--pj-line); color: var(--pj-paper); }
+html[data-skin="projector"] .linkbtn, html[data-skin="projector"] a { text-underline-offset: 0.2rem; }
+html[data-skin="projector"] .fab { width: 3.75rem; height: 3.75rem; border-radius: 50%; background: var(--pj-coral); color: #1a0e0a; box-shadow: 0 0.75rem 2rem rgba(255, 138, 91, .45); }
+html[data-skin="projector"] .fab:hover { box-shadow: 0 1rem 2.5rem rgba(255, 138, 91, .6); }
+html[data-skin="projector"] .fab .mi { width: 1.625rem; height: 1.625rem; }
+
+/* поля: стекло, радиус 1.25rem, фокус — лавандовая рамка */
+html[data-skin="projector"] input[type="text"], html[data-skin="projector"] input[type="password"], html[data-skin="projector"] input[type="search"], html[data-skin="projector"] input[type="number"],
+html[data-skin="projector"] input[type="date"], html[data-skin="projector"] input[type="time"], html[data-skin="projector"] input[type="url"], html[data-skin="projector"] input[type="email"],
+html[data-skin="projector"] input:not([type]), html[data-skin="projector"] textarea, html[data-skin="projector"] select {
+    background-color: var(--pj-glass); border: 0.0625rem solid var(--pj-line); border-radius: 1.25rem; min-height: 3rem; color: var(--pj-paper);
+}
+html[data-skin="projector"] select { background-color: var(--pj-glass); }
+html[data-skin="projector"] input:hover, html[data-skin="projector"] textarea:hover, html[data-skin="projector"] select:hover { box-shadow: none; border-color: var(--pj-line2); }
+html[data-skin="projector"] input:focus, html[data-skin="projector"] textarea:focus, html[data-skin="projector"] select:focus { border-color: var(--pj-lav); box-shadow: 0 0 0 0.1875rem rgba(183, 163, 255, .2); }
+html[data-skin="projector"] .field-label { font-weight: 500; color: #a9a7bc; }
+html[data-skin="projector"] .searchbar { background: var(--pj-glass); border: 0.0625rem solid var(--pj-line); border-radius: 62.4375rem; }
+
+/* чипы и переключатели режима: таблетки; выбранный — светлая «бумага», как вкладки в макете */
+html[data-skin="projector"] .chip { border-radius: 62.4375rem; background: var(--pj-glass); border: 0.0625rem solid var(--pj-line); color: #dcd9ee; min-height: 2.125rem; padding: 0 0.875rem; }
+html[data-skin="projector"] .chip.tag, html[data-skin="projector"] .chip.cat { background: var(--pj-coral-soft); border-color: transparent; color: var(--pj-coral-text); }
+html[data-skin="projector"] .chip.is-on { background: var(--pj-paper); color: var(--pj-ink); border-color: transparent; font-weight: 600; }
+html[data-skin="projector"] button.chip:hover, html[data-skin="projector"] a.chip:hover { box-shadow: none; background: rgba(255, 255, 255, .1); }
+html[data-skin="projector"] button.chip:active, html[data-skin="projector"] a.chip:active { border-radius: 62.4375rem; box-shadow: none; }
+html[data-skin="projector"] .seg { gap: 0.125rem; padding: 0.25rem; border-radius: 62.4375rem; background: var(--pj-glass); border: 0.0625rem solid var(--pj-line); width: fit-content; max-width: 100%; }
+html[data-skin="projector"] .seg > button, html[data-skin="projector"] .seg > button:first-child, html[data-skin="projector"] .seg > button:last-child, html[data-skin="projector"] .seg > button:only-child { border-radius: 62.4375rem; background: transparent; color: #a9a7bc; min-height: 2.5rem; padding: 0.25rem 1.125rem; }
+html[data-skin="projector"] .seg > button:hover { box-shadow: none; color: var(--pj-paper); }
+html[data-skin="projector"] .seg > button.is-on { background: var(--pj-paper); color: var(--pj-ink); font-weight: 600; }
+html[data-skin="projector"] .sc-tabs button.is-on { background: var(--pj-paper); color: var(--pj-ink); }
+
+/* боковая лента на компьютере: узкая колонка, значок над подписью, круглая коралловая «i» */
+html[data-skin="projector"][data-layout="wide"] .app-wrapper { grid-template-columns: 6rem minmax(0, 1fr); }
+html[data-skin="projector"][data-layout="wide"] .sidebar { border-radius: 0; background: transparent; border-right: 0.0625rem solid rgba(255, 255, 255, .08); -webkit-backdrop-filter: none; backdrop-filter: none; align-items: center; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-header { flex-direction: column; gap: 0.375rem; padding: 1.25rem 0 0.5rem; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-header .logo-tile { width: 2.75rem; height: 2.75rem; border-radius: 50%; background: var(--pj-coral); display: grid; place-items: center; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-header .logo-tile .app-logo { display: none; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-header .logo-tile::after { content: 'i'; color: #1a0e0a; font-weight: 700; font-size: 1.5rem; line-height: 1; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-header .brand-txt { align-items: center; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-header h2 { display: none; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-header .ver-chip { padding: 0 0.375rem; min-height: 1.25rem; font-size: 0.625rem; background: transparent; color: #8f8da6; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-header .ver-chip > span:first-child, html[data-skin="projector"][data-layout="wide"] .sidebar-header .ver-chip .mi { display: none; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-nav { width: 100%; align-items: center; gap: 0.125rem; padding: 0.25rem 0.5rem 1rem; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-nav button { flex-direction: column; justify-content: center; gap: 0.1875rem; width: 100%; min-height: 3.625rem; padding: 0.375rem 0.125rem; border-radius: 1.125rem; text-align: center; font-size: 0.6875rem; font-weight: 500; line-height: 1.15; box-shadow: none; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-nav button .mi { width: 1.5rem; height: 1.5rem; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-nav button span { overflow-wrap: anywhere; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-nav .nav-go { display: none; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-nav button.active { background: rgba(255, 255, 255, .13); color: var(--pj-coral); box-shadow: none; font-weight: 600; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-nav .nav-back { background: transparent; color: var(--pj-coral); }
+html[data-skin="projector"][data-layout="wide"] .sidebar-nav .nav-title { flex-direction: column; gap: 0.25rem; padding: 0.375rem 0 0.5rem; font-size: 0.6875rem; text-align: center; color: #a9a7bc; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-nav .nav-title .mi { display: none; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-foot { display: none; }
+html[data-skin="projector"][data-layout="wide"] main { max-width: 64rem; }
+/* ящик меню на телефоне: подписи в строку, активный пункт — коралловая плашка */
+html[data-skin="projector"][data-layout="compact"] .sidebar-header .logo-tile { width: 2.75rem; height: 2.75rem; border-radius: 50%; background: var(--pj-coral); display: grid; place-items: center; }
+html[data-skin="projector"][data-layout="compact"] .sidebar-header .logo-tile .app-logo { display: none; }
+html[data-skin="projector"][data-layout="compact"] .sidebar-header .logo-tile::after { content: 'i'; color: #1a0e0a; font-weight: 700; font-size: 1.5rem; line-height: 1; }
+html[data-skin="projector"][data-layout="compact"] .sidebar-nav button.active { background: rgba(255, 255, 255, .12); color: var(--pj-coral); box-shadow: none; }
+html[data-skin="projector"] .ver-chip { background: var(--pj-glass); border: 0.0625rem solid var(--pj-line); color: #cfcbe6; }
+
+/* блок входа в общий аккаунт (js/mm-account.js — общий для всех сайтов, свои стили) приводим к «Проектору» */
+html[data-skin="projector"] .mma-card input { padding: 0.75rem 1rem; border-radius: 1.25rem; border: 0.0625rem solid var(--pj-line); background: var(--pj-glass); color: var(--pj-paper); }
+html[data-skin="projector"] .mma-card input:focus { outline: none; border-color: var(--pj-lav); box-shadow: 0 0 0 0.1875rem rgba(183, 163, 255, .2); }
+html[data-skin="projector"] .mma-card button { min-height: 2.75rem; padding: 0.375rem 1.125rem; border-radius: 62.4375rem; border: 0.0625rem solid var(--pj-line2); background: transparent; color: var(--pj-paper); }
+html[data-skin="projector"] .mma-card button.mma-main { background: var(--pj-coral); border-color: transparent; color: #1a0e0a; font-weight: 700; box-shadow: 0 0.625rem 1.75rem rgba(255, 138, 91, .28); }
+html[data-skin="projector"] .mma-links a { color: var(--pj-coral-text); }

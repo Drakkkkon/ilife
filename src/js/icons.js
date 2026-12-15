@@ -158,7 +158,9 @@
     "play_circle_filled":"<path d=\"M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2m-2 14.5v-9l6 4.5z\"/>","splitscreen":"<path d=\"M18 3H6C4.9 3 4 3.9 4 5v14c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2m0 2v6H6V5zM6 19v-6h12v6z\"/>","remove":"<path d=\"M19 13H5v-2h14z\"/>","keyboard_return":"<path d=\"M19 7v4H5.83l3.58-3.59L8 6l-6 6 6 6 1.41-1.41L5.83 13H21V7z\"/>","arrow_upward":"<path d=\"M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8z\"/>"};
     function ic(name, cls) {
         const body = P[name] || P.help || '';
-        return '<svg class="mi' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">' + body + '</svg>';
+        const L = window.ICONS_LINE && window.ICONS_LINE[name];   // линейный вариант (icons-line.js): виден только в оформлении «Проектор»
+        const inner = L ? '<g class="ic-f">' + body + '</g><g class="ic-l" fill="' + (L[1] ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + L[0] + '</g>' : body;
+        return '<svg class="mi' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">' + inner + '</svg>';
     }
     function hydrateIcons(root) {
         (root || document).querySelectorAll('i[data-i]').forEach(function (el) {
