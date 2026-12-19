@@ -995,9 +995,9 @@
                 <div class="card" id="bridge-card">
                     <h3 class="card-title"><span class="ico"><i data-i="link"></i></span><span class="ttl">ChatGPT · iLife MCP</span></h3>
                     <div class="card-body">
-                        <p class="hint">Личный сервер. Разрешайте только нужные разделы; входящие записи сохраняются после вашего подтверждения или автоматически при включении «Авто». Для лекарств всегда нужно подтверждение. Данные не отправляются, пока доступ не включён. Разрешение чтения включает отправку выбранных записей на ваш сервер, даже если дневник закрыт локальным PIN. Ключ устройства действует в текущем сеансе браузера.</p>
+                        <p class="hint">Личный сервер. Разрешайте только нужные разделы; входящие записи сохраняются после вашего подтверждения или автоматически при включении «Авто». Для лекарств всегда нужно подтверждение. Данные не отправляются, пока доступ не включён. Разрешение чтения включает отправку выбранных записей на ваш сервер, даже если дневник закрыт локальным PIN. Для приватного сервера ChatGPT Sites ключ не требуется: откройте его окно и разрешите связь. Оставляйте это окно открытым при синхронизации.</p>
                         <label class="field-label" for="bridge-url">HTTPS-адрес сервера</label><input type="url" id="bridge-url" placeholder="https://ilife.example.com" autocomplete="off">
-                        <label class="field-label" for="bridge-key">Ключ устройства (отдельный от пароля аккаунта)</label><input type="password" id="bridge-key" placeholder="Ключ из конфигурации сервера" autocomplete="off">
+                        <label class="field-label" for="bridge-key">Ключ устройства (только для собственного MCP-сервера)</label><input type="password" id="bridge-key" placeholder="Ключ из конфигурации сервера" autocomplete="off">
                         <div class="btn-group"><button type="button" class="btn btn-primary" id="bridge-connect">Подключить</button><button type="button" class="btn" id="bridge-refresh">Обновить</button></div>
                         <p class="hint" id="bridge-status" aria-live="polite">Не подключено</p>
                         <label class="opt-row"><span>Разрешить ChatGPT доступ</span><input type="checkbox" class="switch" id="bridge-enabled"></label>
