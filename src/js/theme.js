@@ -120,7 +120,7 @@ function applyLayout() {
     const pct = currentScale();
     const remWidth = window.innerWidth / (16 * pct / 100);
     document.documentElement.dataset.layout = remWidth <= 48 ? 'compact' : 'wide';
-    document.documentElement.dataset.menu = settings.menu === 'bottom' ? 'bottom' : 'side';   // 2.15.0: на телефоне меню боковое (как на ПК) или нижнее
+    document.documentElement.dataset.menu = settings.menu === 'side' ? 'side' : 'bottom';   // 2.15.0: на телефоне меню боковое (как на ПК) или нижнее
 }
 function setScale(pct, mode) {
     settings.scaleMode = mode || 'manual';
@@ -135,7 +135,7 @@ window.addEventListener('orientationchange', () => setTimeout(() => { if (settin
 
 // 2.15.0: один раз включаем новый дизайн «Проектор» и боковое меню; прежние темы остаются в «Настройках», вернуть их можно в любой момент
 if (!settings.v215) {
-    settings.v215 = true; settings.menu = settings.menu || 'side';
+    settings.v215 = true; settings.menu = settings.menu || 'bottom';
     settings.theme = 'projector'; settings.font = 'onest'; settings.fresh215 = true;
     LS.set('settings', settings);
 }

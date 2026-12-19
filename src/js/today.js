@@ -90,6 +90,7 @@ function renderToday() {
     const mem = tdMemories(today);
     if (mem.length) html += tdCard('history', 'В этот день', mem.map(m => '<button type="button" class="chat-pick" data-mem="' + m.go + '|' + m.date + '">' + ic(m.icon) + '<span><b>' + esc(fmtDayKey(m.date, true)) + '</b><small>' + esc(m.text.slice(0, 140)) + '</small></span></button>').join(''), '');
     host.innerHTML = html;
+    if(document.documentElement.dataset.unified==='true')unHomeArrange();
 }
 function initToday() {
     const host = $('#td-body'); if (!host) return;
@@ -286,4 +287,5 @@ function homeAfterData() {
     if (tab === 'today') renderToday();
     if (tab === 'day-summary' && typeof renderDaySummary==='function') renderDaySummary();
     if (tab === 'settings') renderTrashCard();
+    if(tab==='project-hub'&&typeof unRenderProjects==='function')unRenderProjects();
 }

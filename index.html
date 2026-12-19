@@ -43,6 +43,7 @@
     <link rel="stylesheet" href="css/fluent.css">
     <link rel="stylesheet" href="css/desktop-next.css">
     <link rel="stylesheet" href="css/finance.css">
+    <link rel="stylesheet" href="css/unified-nav.css">
 </head>
 <body>
 
@@ -312,9 +313,9 @@
 
             <section id="today" class="tab" data-tab="today">
                 <header class="page-head">
-                    <div class="page-head-t"><div class="dnd-kicker" id="td-date"></div><h1 class="page-title">Сегодня</h1></div>
+                    <div class="page-head-t"><div class="dnd-kicker" id="td-date"></div><h1 class="page-title">Мой день</h1></div>
                 </header>
-                <button type="button" class="btn btn-primary" id="td-summary"><i data-i="today"></i>Итоги дня</button>
+                <h2 id="un-greeting"></h2><div class="un-toolbar"><button type="button" class="btn btn-primary" data-u-add><i data-i="add"></i>Добавить</button><button type="button" class="btn" id="td-summary"><i data-i="today"></i>Хронология и итоги</button><button type="button" class="btn" data-u-cards><i data-i="tune"></i>Карточки</button></div>
                 <div id="td-body"></div>
             </section>
 
@@ -764,11 +765,10 @@
             <!-- ===================== МОЙ ДЕНЬ: ДЕЛА И РАСЦЕНКИ (с 2.10.0, js/dayplan.js) ===================== -->
             <section id="day-plan" class="tab" data-tab="day-plan">
                 <header class="page-head">
-                    <div class="page-head-t"><div class="dnd-kicker"><i data-i="today"></i>Мой день</div><h1 class="page-title">Дела и расценки</h1></div>
+                    <div class="page-head-t"><div class="dnd-kicker"><i data-i="today"></i>Мой день</div><h1 class="page-title">Дела и встречи</h1></div>
                 </header>
                 <div class="med-bigbtns">
                     <button type="button" class="btn btn-primary" id="wk-task-new"><i data-i="add"></i>Добавить дело</button>
-                    <button type="button" class="btn" id="wk-rate-new"><i data-i="payments"></i>Расценка</button>
                 </div>
                 <div id="wk-now" aria-live="polite"></div>
 
@@ -778,6 +778,20 @@
                     <div class="card-body"><div id="wk-tasks"></div></div>
                 </div>
 
+                <div class="card" id="wk-notify-card">
+                    <h3 class="card-title"><span class="ico"><i data-i="notifications"></i></span><span class="ttl">Напоминания</span><span class="badge" id="wk-notify-badge"></span>
+                        <button type="button" class="icon-btn card-toggle" aria-label="Свернуть или развернуть блок"><i data-i="expand_less"></i></button></h3>
+                    <div class="card-body">
+                        <div class="switch-row"><div class="tx"><b>Напоминать о делах</b><span class="sub" id="wk-notify-state"></span></div><input type="checkbox" class="switch" id="wk-notify" aria-label="Напоминать о делах"></div>
+                        <div class="btn-group" style="margin-top:0.5rem"><button type="button" class="btn" id="wk-ics"><i data-i="event"></i>В календарь телефона</button></div>
+                        <p class="instr-row"><button type="button" class="linkbtn instr-link" data-instr="instr-dayplan"><i data-i="help"></i>Как работают напоминания — инструкция</button></p>
+                    </div>
+                </div>
+            </section>
+
+            <section id="work" class="tab" data-tab="work"><header class="page-head"><h1 class="page-title">Учёт работы</h1></header>
+            <div class="un-toolbar">                    <button type="button" class="btn" id="wk-rate-new"><i data-i="payments"></i>Расценка</button>
+<button type="button" class="btn btn-primary" data-u-tab="day-cal">Рабочие записи в календаре</button></div>
                 <div class="card" id="wk-rates-card">
                     <h3 class="card-title"><span class="ico"><i data-i="payments"></i></span><span class="ttl">Стоимость моей работы</span><span class="badge" id="wk-rates-badge"></span>
                         <button type="button" class="icon-btn card-toggle" aria-label="Свернуть или развернуть блок"><i data-i="expand_less"></i></button></h3>
@@ -797,17 +811,11 @@
                     </div>
                 </div>
 
-                <div class="card" id="wk-notify-card">
-                    <h3 class="card-title"><span class="ico"><i data-i="notifications"></i></span><span class="ttl">Напоминания</span><span class="badge" id="wk-notify-badge"></span>
-                        <button type="button" class="icon-btn card-toggle" aria-label="Свернуть или развернуть блок"><i data-i="expand_less"></i></button></h3>
-                    <div class="card-body">
-                        <div class="switch-row"><div class="tx"><b>Напоминать о делах</b><span class="sub" id="wk-notify-state"></span></div><input type="checkbox" class="switch" id="wk-notify" aria-label="Напоминать о делах"></div>
-                        <div class="btn-group" style="margin-top:0.5rem"><button type="button" class="btn" id="wk-ics"><i data-i="event"></i>В календарь телефона</button></div>
-                        <p class="instr-row"><button type="button" class="linkbtn instr-link" data-instr="instr-dayplan"><i data-i="help"></i>Как работают напоминания — инструкция</button></p>
-                    </div>
-                </div>
+</section>
+            <section id="project-hub" class="tab" data-tab="project-hub"><header class="page-head"><h1 class="page-title">Мои проекты</h1></header>
+              <div class="card"><div class="card-body"><h2 id="un-map-name">Карта проектов</h2><p id="un-map-stats" class="hint"></p><div class="btn-group"><button type="button" class="btn btn-primary" data-u-map-open>Открыть карту</button><button type="button" class="btn" data-u-map-pick>Выбрать существующую</button><button type="button" class="btn" data-u-map-new>Новая карта / блок</button></div></div></div>
+              <div class="un-projects" id="un-project-list"></div>
             </section>
-
             <!-- ===================== МОЙ ДЕНЬ: КАЛЕНДАРЬ ===================== -->
             <section id="day-cal" class="tab" data-tab="day-cal">
                 <header class="page-head">
@@ -827,7 +835,7 @@
                         <div class="wk-month" id="wk-month"></div>
                     </div>
                 </div>
-                <div class="card wk-daycard" id="wk-day"></div>
+                <div class="card wk-daycard" id="wk-day"></div><div class="card" id="un-calendar-extra"><h3 class="card-title">Другие события дня</h3><div class="card-body"><label class="field-label" for="un-calendar-filter">Категория</label><select id="un-calendar-filter"><option value="all">Все</option><option>Лекарства</option><option>Дата</option><option>Привычка</option><option>Финансы</option><option>Дневник</option><option>Настроение</option></select><div id="un-calendar-rows"></div></div></div>
             </section>
 
             <!-- ===================== ДНЕВНИК: ЗАПИСЬ ДНЯ (с 2.7.0, js/diary.js) ===================== -->
@@ -1013,7 +1021,7 @@
                     <p id="finance-transfer" class="hint"></p><p class="hint">Это итог записанного журнала, не проверенный остаток банковского счёта.</p>
                 </div></div>
                 <div class="card"><h3 class="card-title">Новая операция</h3><div class="card-body">
-                    <form id="finance-form" class="fin-form-grid">
+                    <form id="finance-form" class="fin-form-grid"><div class="fin-wide"><button type="button" class="btn" id="finance-link-purchase">Учесть совершённую покупку</button><p id="finance-linked-purchase" class="hint"></p></div>
                         <label>Тип<select name="type" id="finance-type"><option value="expense">Расход</option><option value="income">Доход</option></select></label>
                         <label>Сумма, ₸<input name="amount" id="finance-amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
                         <label>Категория<input name="category" id="finance-category" list="finance-category-list" maxlength="160" placeholder="Например, продукты" required><datalist id="finance-category-list"></datalist></label>
@@ -1364,6 +1372,7 @@
                         <p class="hint" style="margin-bottom:16px"><b>Не для коммерческого использования:</b> приложение создано только для личных, некоммерческих целей — его нельзя продавать, сдавать в аренду или использовать в бизнесе. Логотип (папка «iLife ’09») — сторонняя картинка, права на неё принадлежат её владельцам; он используется здесь только в личных целях.</p>
 
                         <div id="changelog" class="changelog">
+                        <div class="cl-version"><h4>2.22.0 <span class="cl-tag">Единое пространство</span></h4><ul><li>Семь разделов, общая навигация и быстрый ввод, настраиваемые карточки главной страницы.</li><li>Календарь с дополнительными событиями, проектная карта с привязкой дел, отдельный учёт работы и финансовые связи с покупками.</li><li>Сохранены старые адреса, данные и настройки синхронизации.</li></ul></div>
                         <div class="cl-version"><h4>2.21.0 <span class="cl-tag">Финансы и дневник</span></h4><ul><li>Финансовый журнал, импорт операций My Money без замены исходных записей.</li><li>Полки и наблюдения настроения в дневнике; лента эмоций и ручное добавление наблюдений.</li></ul></div>
                         <div class="cl-version"><h4>2.20.0 <span class="cl-tag">Fluent Desktop и сюжеты</span></h4><ul><li>Единые значки, командная панель, светлая и тёмная темы.</li><li>Отдельное разрешение MCP для сюжетных блоков и связей, пакетное подтверждение, безопасная отмена добавлений.</li></ul></div>
                         <h4 class="cl-head"><i data-i="history"></i>Журнал изменений</h4>
@@ -2324,6 +2333,7 @@
     <script src="js/bridge.js"></script>
     <script src="js/day-summary.js"></script>
     <script src="js/drawer.js"></script>
+    <script src="js/unified-nav.js"></script>
     <script src="js/app.js"></script>
 <script src="js/desktop-next.js"></script>
 </body>

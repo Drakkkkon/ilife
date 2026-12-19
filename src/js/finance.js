@@ -53,7 +53,7 @@ const ILFinance = (() => {
 })();
 if(typeof module==='object'&&module.exports)module.exports=ILFinance;
 
-let financeEditId='', financeImportPreview=null;
+let financeEditId='', financePurchaseId='', financeImportPreview=null;
 function financeMoney(n){return (n/100).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₸';}
 function financeCommit(next) {
     if(!LS.set('extra',next))return false;
@@ -61,11 +61,21 @@ function financeCommit(next) {
     renderFinance();if(typeof dsRefreshOpen==='function')dsRefreshOpen();return true;
 }
 function financeCurrent(){return ILFinance.rows(extra);}
-function financeReset(){financeEditId='';const f=$('#finance-form');if(!f)return;f.reset();$('#finance-date').value=todayKey();$('#finance-submit').textContent='Добавить операцию';$('#finance-cancel').hidden=true;}
+function financeReset(){financeEditId='';financePurchaseId='';const f=$('#finance-form');if(!f)return;f.reset();$('#finance-date').value=todayKey();$('#finance-submit').textContent='Добавить операцию';$('#finance-cancel').hidden=true;financeShowPurchase();}
 function financeEdit(id){
     const r=extra.find(x=>x.id===id&&x.kind==='finance_tx'&&!x.deletedAt);if(!r)return;
-    financeEditId=r.id;for(const [k,v] of Object.entries({type:r.type,date:r.date,time:r.time||'',amount:r.amountMinor/100,category:r.category,note:r.note||''}))$('#finance-'+k).value=v;
+    financeEditId=r.id;financePurchaseId=r.purchaseId||'';financeShowPurchase();for(const [k,v] of Object.entries({type:r.type,date:r.date,time:r.time||'',amount:r.amountMinor/100,category:r.category,note:r.note||''}))$('#finance-'+k).value=v;
     $('#finance-submit').textContent='Сохранить изменения';$('#finance-cancel').hidden=false;$('#finance-form').scrollIntoView({block:'center'});
+}
+function financeShowPurchase(){const el=$('#finance-linked-purchase');if(el)el.textContent=financePurchaseId?'Связано с покупкой: '+(todos.find(t=>t.id===financePurchaseId)?.name||'сохранённая покупка'):'';}
+function financeChoosePurchase(){
+    if(financeEditId||financePurchaseId||$('#finance-amount').value||$('#finance-note').value||$('#finance-category').value){toast('Сначала завершите открытую операцию');return;}
+    const used=new Set(extra.filter(r=>r.kind==='finance_tx'&&r.purchaseId).map(r=>r.purchaseId));
+    const candidates=todos.filter(t=>t.type==='buy'&&t.done&&!used.has(t.id));
+    const node=document.createElement('div');node.innerHTML='<p class="hint">Выберите выполненную покупку. Сумму и дату проверьте перед сохранением.</p>'+candidates.map(t=>'<button type="button" class="chat-pick" data-fin-purchase="'+esc(t.id)+'"><span>'+esc(t.name)+'</span></button>').join('');
+    if(!candidates.length)node.insertAdjacentHTML('beforeend','<p class="hint">Нет неучтённых совершённых покупок.</p>');
+    const sh=openSheet({title:'Учесть покупку',node});
+    node.addEventListener('click',e=>{const b=e.target.closest('[data-fin-purchase]');const t=b&&todos.find(x=>x.id===b.dataset.finPurchase&&x.done);if(!t)return;sh.close();financeReset();financePurchaseId=t.id;$('#finance-type').value='expense';$('#finance-category').value='Покупки';$('#finance-note').value=t.name;$('#finance-date').value=t.doneAt?dayKey(t.doneAt):todayKey();if((!t.currency||t.currency==='KZT')&&t.price!=null&&t.price>0)$('#finance-amount').value=t.price;$('#finance-cancel').hidden=false;financeShowPurchase();});
 }
 function renderFinance(){
     const host=$('#finance-list');if(!host)return;
@@ -91,10 +101,11 @@ function initFinance(){
         if(d.date>todayKey())throw Error('Запишите фактическую операцию, а не будущий расход');
         const old=extra.find(x=>x.id===financeEditId&&x.kind==='finance_tx'&&!x.deletedAt),now=Date.now();
         if(financeEditId&&!old)throw Error('Операция больше недоступна');
-        const rec={...(old||{id:uid('fin'),createdAt:now}),...d,updatedAt:Math.max(now,(old?.updatedAt||0)+1)};
+        if(financePurchaseId&&(d.type!=='expense'||extra.some(r=>r.kind==='finance_tx'&&r.purchaseId===financePurchaseId&&r.id!==old?.id)))throw Error('Покупка уже учтена или выбран не расход');
+        const rec={...(old||{id:uid('fin'),createdAt:now}),...d,...(financePurchaseId?{purchaseId:financePurchaseId}:{}),updatedAt:Math.max(now,(old?.updatedAt||0)+1)};
         const next=old?extra.map(x=>x.id===old.id?rec:x):[...extra,rec];if(financeCommit(next)){financeReset();toast('Операция сохранена');}
     }catch(err){toast(err.message);}});
-    $('#finance-cancel').onclick=financeReset;
+    $('#finance-cancel').onclick=financeReset;$('#finance-link-purchase').onclick=financeChoosePurchase;
     for(const id of ['finance-period','finance-month','finance-filter'])$('#'+id).addEventListener('change',renderFinance);
     $('#finance-query').addEventListener('input',renderFinance);
     $('#finance-list').addEventListener('click',e=>{

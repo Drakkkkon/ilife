@@ -25,7 +25,7 @@
         scrim.addEventListener('click', () => setOpen(false));
         // страница выбрана или нужен поиск — закрываем; переход в подменю («Заметки», «ДНД»…) и «Назад» оставляют меню открытым
         const sb = $('.sidebar');
-        if (sb) sb.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !isOpen()) return; if (b.hasAttribute('data-tab') || b.hasAttribute('data-search-open') || b.hasAttribute('data-more') || b.hasAttribute('data-goto-changelog')) setTimeout(() => setOpen(false), 60); });
+        if (sb) sb.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !isOpen()) return; if (b.hasAttribute('data-tab') || b.hasAttribute('data-u-tab') || b.hasAttribute('data-u-group') || b.hasAttribute('data-u-add') || b.hasAttribute('data-u-all') || b.hasAttribute('data-u-inbox') || b.hasAttribute('data-search-open') || b.hasAttribute('data-more') || b.hasAttribute('data-goto-changelog')) setTimeout(() => setOpen(false), 60); });
         document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen() && !sheetStack.length) setOpen(false); });
         // смахивание: от левого края вправо — открыть, по меню или по затемнению влево — закрыть
         let sx = 0, sy = 0, t0 = 0, mode = '';

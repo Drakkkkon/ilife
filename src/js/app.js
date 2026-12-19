@@ -4,7 +4,7 @@
 // служебный воркер (работа без сети).
 // =====================================================================================================
 
-const TABS = ['today', 'messages', 'ideas', 'todo', 'movies', 'music', 'scripts', 'sovsek', 'settings', 'diary', 'diary-shelf', 'comics', 'day-plan', 'day-cal', 'day-habits', 'day-people', 'day-stats', 'day-summary', 'dnd-games', 'dnd-builder', 'dnd-chars', 'dnd-visual', 'dnd-plot', 'dnd-settings', 'med-rx', 'med-orders', 'med-schedule', 'med-mood', 'finance'];   // с 2.0.0 — страницы раздела «ДНД» (js/dnd.js), с 2.2.0 — раздела «Лекарства» (js/meds.js)
+const TABS = ['today', 'messages', 'ideas', 'todo', 'movies', 'music', 'scripts', 'sovsek', 'settings', 'diary', 'diary-shelf', 'comics', 'day-plan', 'day-cal', 'day-habits', 'day-people', 'day-stats', 'day-summary', 'dnd-games', 'dnd-builder', 'dnd-chars', 'dnd-visual', 'dnd-plot', 'dnd-settings', 'med-rx', 'med-orders', 'med-schedule', 'med-mood', 'finance', 'work', 'project-hub'];   // с 2.0.0 — страницы раздела «ДНД» (js/dnd.js), с 2.2.0 — раздела «Лекарства» (js/meds.js)
 // Меню с 2.7.0: главное — «Заметки», «Медиа», «Дневник», «ДНД», «Лекарства», «Настройки». Каждый раздел (кроме «Настроек»)
 // открывает своё меню с кнопкой «Назад»; «Назад» возвращает главное меню, а открытая страница остаётся (html[data-nav]).
 const NAV_GROUPS = {
@@ -63,8 +63,9 @@ function showTab(id) {
     if (id.startsWith('diary') && typeof diaryTabOpened === 'function') diaryTabOpened(id);
     if (id !== 'med-mood' && typeof moodClosePop === 'function') moodClosePop();
     if (id === 'comics' && typeof comicsTabOpened === 'function') comicsTabOpened(); else document.documentElement.removeAttribute('data-cx-reader');
-    if (id.startsWith('day-') && typeof dayTabOpened === 'function') dayTabOpened(id);
-    if (typeof extraTabOpened === 'function') { extraTabOpened(id); lkGate(id); }   // 2.13.0: привычки, даты, итоги и замок
+    if ((id.startsWith('day-') || id === 'work') && typeof dayTabOpened === 'function') dayTabOpened(id);
+    if (typeof extraTabOpened === 'function') { extraTabOpened(id); lkGate(id); }
+    if (typeof unOnTab==='function') unOnTab(id);   // 2.13.0: привычки, даты, итоги и замок
 }
 
 // Нажатие на версию (рядом с логотипом): открыть «Настройки → О приложении → Журнал изменений»
@@ -157,6 +158,7 @@ async function bootstrap() {
     initNative();
     initBridge();
     initDaySummary();
+    unInit();
     let start = (location.hash || '').replace('#', '');
     if (!TABS.includes(start)) start = settings.lastTab;
     if (spReturn) { await spotifyHandleRedirect(); start = 'settings'; renderSpotifyCard(); }

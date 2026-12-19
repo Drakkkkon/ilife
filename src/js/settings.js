@@ -141,7 +141,7 @@ function initLook() {
     $('#font-grid').addEventListener('click', e => { const b = e.target.closest('[data-font]'); if (!b) return; applyFont(b.dataset.font); saveSettings(); renderThemes(); });
     const seg = $('#menu-seg');
     if (seg) {
-        const paint = () => $$('[data-menu]', seg).forEach(b => { const on = b.dataset.menu === (settings.menu === 'bottom' ? 'bottom' : 'side'); b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); });
+        const paint = () => $$('[data-menu]', seg).forEach(b => { const on = b.dataset.menu === (settings.menu === 'side' ? 'side' : 'bottom'); b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); });
         seg.addEventListener('click', e => { const b = e.target.closest('[data-menu]'); if (!b) return; settings.menu = b.dataset.menu; saveSettings(); applyLayout(); paint(); });
         paint();
     }

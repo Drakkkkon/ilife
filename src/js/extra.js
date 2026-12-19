@@ -181,7 +181,7 @@ function renderStats() {
     const tile = (label, value) => '<div><small>' + label + '</small><b>' + value + '</b></div>';
     const rows = list => '<ul class="wk-byrate">' + list.join('') + '</ul>';
     host.innerHTML = '<div class="wk-tiles">' +
-        tile('Заработано', wkMoney(r.earned)) + tile('Рабочее время', wkNum(r.hours) + ' ч') + tile('Рабочих дней', r.workDays) +
+        tile('Начислено за работу', wkMoney(r.earned)) + tile('Рабочее время', wkNum(r.hours) + ' ч') + tile('Рабочих дней', r.workDays) +
         tile('Дела «Моего дня»', r.done + ' из ' + r.total) + tile('Покупки', r.buys) +
         tile('Посмотрено', r.movies.length) + tile('Новых идей', r.ideas) + tile('Дней в дневнике', r.diary) + '</div>' +
         (r.byRate.size ? '<h3 class="st-h">Заработок по работам</h3>' + rows(Array.from(r.byRate).sort((a, b) => b[1].sum - a[1].sum).map(([n, v]) => '<li><span>' + esc(n) + '</span><span>' + wkNum(v.qty) + ' ' + esc(v.unit) + '</span><b>' + wkMoney(v.sum) + '</b></li>')) : '') +
@@ -212,10 +212,12 @@ function gsItems() {
     songs.forEach(s => add('Песни', 'library_music', songTitleOf(s), [s.title, s.artist, s.noteTitle].concat((s.blocks || []).map(b => b.label + ' ' + b.note)).join(' '), () => { showTab('ideas'); setTimeout(() => openSongStudio(s.id), 220); }));
     scripts.forEach(s => add('Сценарии', 'edit_note', s.title || 'Без названия', [s.title, s.logline, s.notes].concat((s.els || []).map(e => e.x)).join('\n'), () => { showTab('scripts'); setTimeout(() => openScript(s.id), 220); }));
     meds.forEach(m => {
+        if(['mood','mood_event'].includes(m.kind)){if(!lkLocked('diary')){const text=[moodByKey(m.mood)?.n,m.note,m.date,m.time].filter(Boolean).join(' ');add('Настроение','mood',m.date,text,()=>{showTab('med-mood');$('#bridge-mood-date').value=m.date;ilBridgeMoodChart();});}return;}
         const text = [m.drug, m.title, m.doctor, m.dose, m.note, m.text].concat((m.drugs || []).map(d => d.name || d.drug)).filter(Boolean).join(' · ');
         if (text) add('Лекарства', 'medication', first(text), text, read('Лекарства', text, m.kind === 'plan' ? 'med-schedule' : 'med-rx'));
     });
-    dndGames.forEach(g => add('ДНД', 'd20', g.title, g.title, () => showTab('dnd-games')));
+    financeCurrent().forEach(r=>add('Финансы','payments',r.category+' · '+financeMoney(r.amountMinor),[r.note,r.date,r.category].join(' '),()=>{showTab('finance');financeEdit(r.id);}));
+    dndGames.forEach(g => {const mapped=typeof unMap==='function'&&unMap()?.id===g.id;add(mapped?'Проекты':'ДНД',mapped?'folder':'d20',g.title,g.title,()=>{dndSetActive(g.id);showTab(mapped?'project-hub':'dnd-games');});if(mapped)unBlocks(g).forEach(b=>add('Проекты','folder',b.title,b.text,()=>unOpenMap()));});
     chatLog.forEach(m => { if (m.kind === 'me') add('Сообщения', 'forum', first(m.text), m.text, read('Сообщение', m.text, 'messages')); });
     return out;
 }
@@ -227,13 +229,13 @@ function gsFind(query, items) {
 }
 function openGlobalSearch() {
     if ($('#gs-input')) { $('#gs-input').focus(); return; }
-    const items = gsItems(), node = document.createElement('div');
+    const node = document.createElement('div');
     node.innerHTML = '<div class="searchbar">' + ic('search') + '<input type="search" id="gs-input" placeholder="Искать везде" autocomplete="off" aria-label="Искать во всех разделах"></div><div id="gs-out" aria-live="polite"></div>';
     let found = [];
     const sheet = openSheet({ title: 'Поиск по iLife', node });
     const out = $('#gs-out', node), input = $('#gs-input', node);
     const draw = () => {
-        const q = input.value.trim(), all = gsFind(q, items);
+        const q = input.value.trim(), all = gsFind(q, gsItems());
         const groups = new Map();
         all.forEach(x => { if (!groups.has(x.sec)) groups.set(x.sec, []); groups.get(x.sec).push(x); });
         found = [];
@@ -248,7 +250,7 @@ function openGlobalSearch() {
         out.innerHTML = html || '<p class="hint gs-empty">' + (q ? 'Ничего не найдено.' : 'Введите слово: ищу в заметках, делах, дневнике, кино, сценариях, песнях, лекарствах, датах и сообщениях.') + (lkLocked('diary') ? ' Дневник закрыт замком и в поиске не участвует.' : '') + '</p>';
     };
     input.addEventListener('input', debounce(draw, 150));
-    out.addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; const x = found[+b.dataset.n]; sheet.close(); setTimeout(x.open, 220); });
+    out.addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; const x = found[+b.dataset.n]; sheet.close(); if(x&&(!['Дневник','Настроение'].includes(x.sec)||!lkLocked('diary')))setTimeout(()=>{if(!['Дневник','Настроение'].includes(x.sec)||!lkLocked('diary'))x.open();},220); });
     draw(); setTimeout(() => input.focus(), 250);
 }
 
@@ -346,6 +348,9 @@ function renderLockCard() {
 function lkRelock() {
     if (!lkCfg() || !lkOpen) return;
     lkOpen = false;
+    if($('#gs-input'))sheetStack.slice().reverse().forEach(s=>s.close());
+    if(settings.lastTab==='today')renderToday();
+    if(settings.lastTab==='day-cal'&&typeof unCalendarExtras==='function')unCalendarExtras();
     if (settings.lastTab==='day-summary' && typeof renderDaySummary==='function') renderDaySummary();
     if (LK_TABS[settings.lastTab]) {
         sheetStack.slice().reverse().forEach(s => s.close());

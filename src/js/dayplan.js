@@ -230,7 +230,7 @@ function wkTaskSheet(task, preset) {
             if (mode === 'week' && !wd.size) { toast('Выберите дни недели'); return false; }
             const some = mode === 'someday';
             const rec = { text, note: $('#wt-note', node).value.trim(), times: some ? [] : ts, mode, date: mode === 'once' ? date : '', from: some ? '' : mode === 'once' ? date : from, to: some ? '' : mode === 'once' ? date : to, wd: Array.from(wd).sort(), every: 2, notify: $('#wt-notify', node).checked, rateId: ($('#wt-rate', node) || {}).value || '' };
-            if (isNew) dayplan.push(Object.assign({ id: uid('wt'), kind: 'task', done: {}, createdAt: Date.now(), author: authorName() }, rec));
+            if (isNew) { if(preset.projectRef)rec.projectRef=structuredClone(preset.projectRef);dayplan.push(Object.assign({ id: uid('wt'), kind: 'task', done: {}, createdAt: Date.now(), author: authorName() }, rec)); }
             else Object.assign(task, rec);
             saveDayPlan(); renderDayPlan();
             if (preset.onSave) setTimeout(preset.onSave, 0);
@@ -314,7 +314,7 @@ function renderWkDay() {
     // сделанная работа
     h += '<div class="wk-sec"><h4>' + ic('payments') + 'Сделанная работа' + (logs.length ? '<span class="wk-daysum">' + wkMoney(wkSum(logs)) + '</span>' : '') + '</h4>';
     if (logs.length) h += '<ul class="wk-logs">' + logs.map(l => '<li data-id="' + esc(l.id) + '"><div><b>' + esc(l.name) + '</b><small>' + wkNum(l.qty) + ' ' + esc(l.per === 'hour' ? 'ч' : l.unit) + ' × ' + wkMoney(l.price) + (l.note ? ' · ' + esc(l.note) : '') + '</small></div><b>' + wkMoney(l.qty * l.price) + '</b><button type="button" class="icon-btn is-danger" data-dellog aria-label="Убрать запись">' + ic('close') + '</button></li>').join('') + '</ul>';
-    if (!rates.length) h += '<p class="hint">Сначала добавьте расценку на странице «Дела и расценки» — что вы делаете и сколько это стоит за час или за единицу.</p><button type="button" class="btn" id="wk-d-rate">' + ic('add') + 'Добавить расценку</button>';
+    if (!rates.length) h += '<p class="hint">Сначала добавьте расценку на странице «Учёт работы» — что вы делаете и сколько это стоит за час или за единицу.</p><button type="button" class="btn" id="wk-d-rate">' + ic('add') + 'Добавить расценку</button>';
     else h += '<div class="wk-addlog"><select id="wk-l-rate" aria-label="Расценка">' + rates.map(r => '<option value="' + esc(r.id) + '">' + esc(r.name) + ' · ' + wkMoney(r.price) + '/' + esc(wkRateLabel(r)) + '</option>').join('') + '</select>' +
         '<input type="number" id="wk-l-qty" min="0" step="any" inputmode="decimal" placeholder="Сколько" aria-label="Количество">' +
         '<input type="text" id="wk-l-note" maxlength="100" placeholder="Заметка (необязательно)" aria-label="Заметка">' +
@@ -327,6 +327,7 @@ function renderWkDay() {
         const sync = () => { const r = wkById(sel.value); $('#wk-l-hours').hidden = !(r && r.per === 'hour'); $('#wk-l-qty').placeholder = r ? 'Сколько, ' + (r.per === 'hour' ? 'часов' : r.unit) : 'Сколько'; };
         sel.addEventListener('change', sync); sync();
     }
+    if(typeof unCalendarExtras==='function')unCalendarExtras();
 }
 
 // ---------- PDF за месяц: таблицей или списком ----------
@@ -461,7 +462,8 @@ async function wkExportIcs() {
 function renderDayPlan() {
     wkMigrate();
     const a = (document.querySelector('.tab.is-active') || {}).id;
-    if (a === 'day-plan') { renderWkNow(); renderWkTasks(); renderWkRates(); renderWkHours(); renderWkNotify(); }
+    if (a === 'day-plan') { renderWkNow(); renderWkTasks(); renderWkNotify(); }
+    if (a === 'work') { renderWkRates(); renderWkHours(); }
     if (a === 'day-cal') { renderWkCal(); renderWkDay(); }
 }
 function dayTabOpened() { renderDayPlan(); }

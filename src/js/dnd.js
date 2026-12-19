@@ -135,11 +135,11 @@ function dndTabOpened(id) {
 function dndGameBarHtml() {
     const g = dndCur();
     return '<button type="button" class="dnd-gamechip' + (g ? '' : ' is-none') + '" data-dnd-pick title="Выбрать игру">' + ic('casino') +
-        '<span class="dgc-t"><small>Игра</small><b>' + esc(g ? g.title : 'не выбрана') + '</b></span>' + ic('expand_more') + '</button>';
+        '<span class="dgc-t"><small>'+(typeof unMap==='function'&&g&&g.id===unMap()?.id?'Карта проектов':'Игра')+'</small><b>' + esc(g ? g.title : 'не выбрана') + '</b></span>' + ic('expand_more') + '</button>';
 }
 function dndRefreshHeaders() { $$('[data-dnd-gamebar]').forEach(el => { el.innerHTML = dndGameBarHtml(); }); }
 function dndPickGameSheet(after) {
-    const rows = dndGames.map(g => '<button type="button" class="dg-pick' + (g.id === dndActiveId ? ' is-on' : '') + '" data-id="' + esc(g.id) + '"><span class="dg-pick-ico" style="--h:' + (g.hue || 265) + '">' + ic('d20') + '</span><span class="dg-pick-t"><b>' + esc(g.title) + '</b><small>' +
+    const rows = (typeof unGameList==='function'?unGameList():dndGames).map(g => '<button type="button" class="dg-pick' + (g.id === dndActiveId ? ' is-on' : '') + '" data-id="' + esc(g.id) + '"><span class="dg-pick-ico" style="--h:' + (g.hue || 265) + '">' + ic('d20') + '</span><span class="dg-pick-t"><b>' + esc(g.title) + '</b><small>' +
         esc(g.system) + ' · ' + esc(dndStatusName(g.status)) + '</small></span>' + (g.id === dndActiveId ? ic('check') : '') + '</button>').join('');
     const sh = openSheet({
         title: 'Выбрать игру',
@@ -213,16 +213,17 @@ async function dndPaintCovers(root) {
 function renderDndGames() {
     const host = $('#dnd-games-body'); if (!host) return;
     const q = normText(dndUi.q);
-    let list = dndGames.filter(g => {
+    const games=typeof unGameList==='function'?unGameList():dndGames;
+    let list = games.filter(g => {
         if (dndUi.filter === 'created' && g.source !== 'created') return false;
         if (dndUi.filter === 'imported' && g.source === 'created') return false;
         return !q || normText(g.title + ' ' + g.system + ' ' + g.desc).includes(q);
     });
     list.sort(dndUi.sort === 'abc' ? (a, b) => a.title.localeCompare(b.title, 'ru') : dndUi.sort === 'made' ? (a, b) => b.createdAt - a.createdAt : (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-    $('#dnd-games-count').textContent = dndGames.length ? (list.length === dndGames.length ? dndFmtN(dndGames.length, 'игра', 'игры', 'игр') : list.length + ' из ' + dndGames.length) : '';
+    $('#dnd-games-count').textContent = games.length ? (list.length === games.length ? dndFmtN(games.length, 'игра', 'игры', 'игр') : list.length + ' из ' + games.length) : '';
     $$('#dnd-games-filter button').forEach(b => b.classList.toggle('is-on', b.dataset.f === dndUi.filter));
     $('#dnd-games-sort').value = dndUi.sort;
-    if (!dndGames.length) {
+    if (!games.length) {
         host.innerHTML = '<div class="empty"><div class="ico-big">' + ic('d20') + '</div><b>Игр пока нет</b>Создайте первую игру или импортируйте доску из Miro.' +
             '<div class="btn-group" style="justify-content:center;margin-top:1rem"><button type="button" class="btn btn-primary" data-dg="new">' + ic('add') + 'Новая игра</button><button type="button" class="btn" data-dg="import">' + ic('file_upload') + 'Импорт</button></div></div>';
         return;
