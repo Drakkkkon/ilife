@@ -58,3 +58,18 @@ html[data-nav="diary"][data-layout="compact"] .mobile-nav.diary-nav button { gri
 .sync-part { margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--md-outline-variant, #ccc); }
 .sync-part h4, .data-sub { margin: 0 0 0.625rem; display: flex; align-items: center; gap: 0.5rem; }
 .data-sub { margin-top: 1rem; }
+
+/* ChatGPT MCP */
+#bridge-grants { margin: 1rem 0; border: 1px solid var(--md-outline-variant, #8885); border-radius: 1rem; overflow: hidden; }
+.bridge-grant-row { display: grid; grid-template-columns: minmax(0,1fr) repeat(3,minmax(3rem,5.3rem)); align-items: center; gap: .4rem; padding: .55rem .65rem; border-bottom: 1px solid var(--md-outline-variant,#8885); }
+.bridge-grant-row:last-child { border-bottom: 0; }
+.bridge-grant-row > :not(:first-child) { text-align: center; justify-self: center; }
+.bridge-grant-row label { display: flex; align-items: center; justify-content: center; min-width: 2.5rem; min-height: 1.6rem; cursor: pointer; }
+.bridge-grant-row input { width: 1.15rem; height: 1.15rem; accent-color: var(--md-primary); }
+.bridge-grant-head { font-size: .78rem; font-weight: 700; background: var(--md-container,#8882); }
+#bridge-card h4 { margin-top: 1rem; }
+#bridge-queue pre, #bridge-diary-originals pre, #bridge-log { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+#bridge-diary-raw summary { cursor: pointer; }
+#bridge-diary-originals > div { padding-top: .75rem; }
+#bridge-mood-events svg { max-width: 42rem; display: block; margin: .75rem auto; color: var(--md-primary); }
+@media(max-width: 420px) { .bridge-grant-row { grid-template-columns: minmax(0,1fr) repeat(3,3.15rem); gap: .2rem; padding: .45rem .35rem; } .bridge-grant-head { font-size: .68rem; } }

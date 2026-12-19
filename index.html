@@ -842,6 +842,7 @@
                 <div class="dy-editor" id="dy-editor" contenteditable="true" spellcheck="true" data-ph="Как прошёл день? Пишите сколько угодно — запись сохраняется сама." role="textbox" aria-multiline="true" aria-label="Запись дня"></div>
                 <div class="dy-status"><span id="dy-words"></span><span id="dy-saved" aria-live="polite"></span></div>
                 <div class="dy-media" id="dy-media"></div>
+                <details class="card" id="bridge-diary-raw" hidden><summary>Оригиналы диктовок</summary><div id="bridge-diary-originals"></div></details>
             </section>
 
             <!-- ===================== ДНЕВНИК: ПОЛКА (книги-дни на полках-месяцах) ===================== -->
@@ -963,6 +964,7 @@
                 </div>
                 <div class="list-head"><h2>За год</h2><span class="count" id="mood-count"></span></div>
                 <div id="mood-stats"></div>
+                <div class="card"><h3 class="card-title">Настроение в течение дня</h3><div class="card-body"><label class="field-label" for="bridge-mood-date">Дата</label><input type="date" id="bridge-mood-date"><div id="bridge-mood-events"></div></div></div>
             </section>
 
             <section id="day-habits" class="tab" data-tab="day-habits">
@@ -989,6 +991,22 @@
             <!-- ===================== НАСТРОЙКИ ===================== -->
             <section id="settings" class="tab" data-tab="settings">
                 <header class="page-head"><h1 class="page-title">Настройки</h1></header>
+
+                <div class="card" id="bridge-card">
+                    <h3 class="card-title"><span class="ico"><i data-i="link"></i></span><span class="ttl">ChatGPT · iLife MCP</span></h3>
+                    <div class="card-body">
+                        <p class="hint">Личный сервер. Разрешайте только нужные разделы; входящие записи сохраняются после вашего подтверждения или автоматически при включении «Авто». Для лекарств всегда нужно подтверждение. Данные не отправляются, пока доступ не включён. Разрешение чтения включает отправку выбранных записей на ваш сервер, даже если дневник закрыт локальным PIN. Для приватного сервера ChatGPT Sites ключ не требуется: откройте его окно и разрешите связь. Оставляйте это окно открытым при синхронизации.</p>
+                        <label class="field-label" for="bridge-url">HTTPS-адрес сервера</label><input type="url" id="bridge-url" placeholder="https://ilife.example.com" autocomplete="off">
+                        <label class="field-label" for="bridge-key">Ключ устройства (только для собственного MCP-сервера)</label><input type="password" id="bridge-key" placeholder="Ключ из конфигурации сервера" autocomplete="off">
+                        <div class="btn-group"><button type="button" class="btn btn-primary" id="bridge-connect">Подключить</button><button type="button" class="btn" id="bridge-refresh">Обновить</button></div>
+                        <p class="hint" id="bridge-status" aria-live="polite">Не подключено</p>
+                        <label class="opt-row"><span>Разрешить ChatGPT доступ</span><input type="checkbox" class="switch" id="bridge-enabled"></label>
+                        <div id="bridge-grants" role="group" aria-label="Разрешения по разделам"></div>
+                        <div class="btn-group"><button type="button" id="bridge-save" class="btn btn-primary">Применить разрешения</button><button type="button" id="bridge-disconnect" class="btn">Отозвать доступ</button></div>
+                        <h4>Входящие записи</h4><div id="bridge-queue"><p class="hint">Подключите сервер, чтобы посмотреть очередь.</p></div>
+                        <details><summary>Журнал операций</summary><pre id="bridge-log" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>
+                    </div>
+                </div>
 
                 <!-- 2.8.0: общий аккаунт для всех моих сайтов — почта и пароль, данные в облаке Firebase (js/mm-account.js, js/account.js) -->
                 <div class="card" id="sync-card">
@@ -1275,6 +1293,7 @@
 
                         <div id="changelog" class="changelog">
                         <h4 class="cl-head"><i data-i="history"></i>Журнал изменений</h4>
+                        <div class="cl-version"><h4>2.18.0 <span class="cl-tag">Интеграция ChatGPT</span></h4><ul><li>Защищённый MCP-сервер, отдельные разрешения и очередь карточек.</li><li>Дословные записи дневника и наблюдения настроения в течение дня.</li></ul></div>
                         <div class="cl-version">
                             <h4>2.17.0 <span class="cl-tag">«Настройки» по разделам</span></h4>
                             <ul>
@@ -2223,6 +2242,9 @@
     <script src="js/settings-nav.js"></script>
     <script src="js/mm-account.js"></script>
     <script src="js/account.js"></script>
+    <script src="js/bridge-schema.js"></script>
+    <script src="js/bridge-adapter.js"></script>
+    <script src="js/bridge.js"></script>
     <script src="js/drawer.js"></script>
     <script src="js/app.js"></script>
 </body>

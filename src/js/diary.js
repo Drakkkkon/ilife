@@ -80,7 +80,7 @@ function dyLoad() {
     $('#dy-date-main').textContent = l.main; $('#dy-date-sub').textContent = l.sub; $('#dy-date').value = dyDay;
     ed.innerHTML = e ? dyClean(e.html) : '';
     $('#dy-saved').textContent = e ? 'Сохранено' : '';
-    dyCount(); renderDyMedia();
+    dyCount(); renderDyMedia(); if (typeof ilBridgeDiaryRaw === 'function') ilBridgeDiaryRaw();
 }
 function dyCount() {
     const t = ($('#dy-editor').innerText || '').trim(), n = t ? t.split(/\s+/).length : 0;

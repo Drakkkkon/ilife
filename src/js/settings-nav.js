@@ -9,7 +9,7 @@
 // =====================================================================================================
 
 const SG_SECTIONS = [
-    { id: 'account', i: 'cloud_done', t: 'Аккаунт и защита', d: 'Синхронизация, профиль, замок на личное', cards: ['sync-card', 'profile-card', 'lock-card'] },
+    { id: 'account', i: 'cloud_done', t: 'Аккаунт и защита', d: 'Синхронизация, профиль, замок на личное', cards: ['sync-card', 'profile-card', 'lock-card', 'bridge-card'] },
     { id: 'links', i: 'link', t: 'Подключения', d: 'Spotify, YouTube, Telegram-канал', cards: ['spotify-card', 'yt-card', 'tg-cfg-card'] },
     { id: 'ai', i: 'movie', t: 'Кино и рисунки', d: 'Базы фильмов, ИИ для раскадровки', cards: ['movies-cfg-card', 'sb-card'] },
     { id: 'look', i: 'palette', t: 'Оформление', d: 'Масштаб, темы, разделы меню', cards: ['zoom-card', 'look-card', 'menu-card'] },

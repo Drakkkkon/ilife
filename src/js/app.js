@@ -151,6 +151,7 @@ async function bootstrap() {
     homeAfterData();   // перенос дел из «Заметок», чистка корзины
     initAccount();   // 2.8.0: общий аккаунт для всех моих сайтов
     initNative();
+    initBridge();
     let start = (location.hash || '').replace('#', '');
     if (!TABS.includes(start)) start = settings.lastTab;
     if (spReturn) { await spotifyHandleRedirect(); start = 'settings'; renderSpotifyCard(); }
