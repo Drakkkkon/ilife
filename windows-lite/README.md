@@ -10,3 +10,6 @@
 - Build via GitHub Actions or locally with .NET SDK 8 and NSIS:
   `dotnet publish windows-lite/ILifeLite.csproj -c Release -o windows-lite/out`
   `node windows-lite/make-installer.cjs windows-lite/out`
+
+## 2.20.0
+Windows 11 DWM dark caption, rounded corners and Mica (Acrylic on relay). Existing WebView2 profile retained.

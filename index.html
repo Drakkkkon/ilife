@@ -41,9 +41,11 @@
     <script src="js/core.js"></script>
     <script src="js/theme.js"></script>
     <link rel="stylesheet" href="css/fluent.css">
+    <link rel="stylesheet" href="css/desktop-next.css">
 </head>
 <body>
 
+    <header class="desktop-command"><div class="dc-brand"><span class="dc-mark">iL</span><b>iLife</b><span class="dc-separator"></span><span class="dc-workspace">Личное пространство</span></div><button class="dc-search" data-search-open><i data-i="search"></i><span>Поиск по iLife</span></button><div class="dc-actions"><span class="dc-demo" id="dc-status"><span></span><b>Не подключено</b></span><button id="dc-theme" title="Сменить тему" aria-label="Сменить тему"><i data-i="dark_mode"></i></button><button data-tab="settings" id="dc-connect" title="Настройки подключения" aria-label="Настройки подключения"><i data-i="link"></i></button></div></header>
     <div class="app-wrapper" id="app">
 
         <!-- Боковая панель (ПК, планшет) -->
@@ -56,20 +58,25 @@
                 </div>
             </div>
             <!-- Главное меню (с 2.7.0): шесть разделов; «Заметки», «Медиа», «Дневник», «ДНД» и «Лекарства» открывают своё меню с кнопкой «Назад» (js/app.js → navSync) -->
-            <nav class="sidebar-nav fluent-nav" aria-label="Рабочее пространство iLife">
-                <button type="button" class="fl-search" data-search-open><i data-i="search"></i><span>Поиск</span></button>
-                <button type="button" data-tab="today"><i data-i="today"></i><span>Сегодня</span></button>
-                <button type="button" data-tab="day-summary"><i data-i="bar_chart"></i><span>Итоги дня</span></button>
-                <button type="button" data-tab="diary"><i data-i="auto_stories"></i><span>Дневник</span></button>
-                <button type="button" data-tab="day-plan"><i data-i="checklist"></i><span>Дела и работа</span></button>
-                <button type="button" data-tab="med-schedule"><i data-i="medication"></i><span>Лекарства</span></button>
-                <button type="button" data-tab="todo"><i data-i="checklist"></i><span>Покупки</span></button>
-                <details><summary><i data-i="calendar_month"></i>Планирование</summary><button type="button" data-tab="day-cal">Календарь</button><button type="button" data-tab="day-habits">Привычки</button><button type="button" data-tab="day-people">Люди и даты</button><button type="button" data-tab="day-stats">Статистика</button></details>
-                <details><summary><i data-i="auto_stories"></i>Здоровье и дневник</summary><button type="button" data-tab="med-mood">Настроение</button><button type="button" data-tab="med-rx">Рецепты</button><button type="button" data-tab="med-orders">Назначения врача</button><button type="button" data-tab="diary-shelf">Полка дневника</button></details>
-                <details><summary><i data-i="lightbulb"></i>Проекты и медиа</summary><button type="button" data-tab="ideas">Идеи</button><button type="button" data-tab="scripts">Сценарии</button><button type="button" data-tab="movies">Кино</button><button type="button" data-tab="music">Музыка</button><button type="button" data-tab="sovsek">Мое_совсек</button><button type="button" data-tab="comics">Комиксы</button><button type="button" data-tab="dnd-games">ДНД</button><button type="button" data-tab="dnd-builder">Карточки и заметки</button><button type="button" data-tab="dnd-chars">Персонажи</button><button type="button" data-tab="dnd-visual">Мир</button><button type="button" data-tab="dnd-plot">Сюжет</button><button type="button" data-tab="dnd-settings">Настройки ДНД</button></details>
-                <button type="button" data-tab="messages"><i data-i="forum"></i><span>Сообщения</span></button>
-                <button type="button" data-tab="settings"><i data-i="settings"></i><span>Настройки</span></button>
-            </nav>
+            <nav class="sidebar-nav fluent-nav" aria-label="Разделы iLife">
+ <div class="nv-caption">МОЙ ДЕНЬ</div>
+ <button data-tab="today"><i data-i="today"></i><span>Сегодня</span></button>
+ <button data-tab="day-summary"><i data-i="bar_chart"></i><span>Итоги дня</span></button>
+ <button data-tab="day-plan"><i data-i="checklist"></i><span>Дела и работа</span></button>
+ <details><summary><i data-i="calendar_month"></i>Планирование</summary><button data-tab="day-cal"><i data-i="calendar_month"></i>Календарь</button><button data-tab="day-habits"><i data-i="repeat"></i>Привычки</button><button data-tab="day-people"><i data-i="person"></i>Люди и даты</button><button data-tab="day-stats"><i data-i="bar_chart"></i>Статистика</button></details>
+ <div class="nv-caption">ЛИЧНОЕ</div>
+ <button data-tab="diary"><i data-i="auto_stories"></i><span>Дневник</span></button>
+ <button data-tab="med-schedule"><i data-i="medication"></i><span>Лекарства</span></button>
+ <button data-tab="med-mood"><i data-i="mood"></i><span>Настроение</span></button>
+ <button data-tab="todo"><i data-i="shopping_cart"></i><span>Покупки</span></button>
+ <details><summary><i data-i="folder"></i>Документы</summary><button data-tab="med-rx">Рецепты</button><button data-tab="med-orders">Назначения врача</button><button data-tab="diary-shelf">Полка дневника</button></details>
+ <div class="nv-caption">ТВОРЧЕСТВО</div>
+ <button data-tab="ideas"><i data-i="lightbulb"></i><span>Идеи и проекты</span></button>
+ <button data-tab="scripts"><i data-i="movie"></i><span>Сценарии</span></button>
+ <details id="nv-dnd"><summary><i data-i="d20"></i>D&D</summary><button data-tab="dnd-games">Кампании</button><button data-tab="dnd-builder">Карточки и заметки</button><button data-tab="dnd-chars">Персонажи</button><button data-tab="dnd-visual">Мир</button><button data-tab="dnd-plot"><i data-i="account_tree"></i>Сюжет</button><button data-tab="dnd-settings">Настройки D&D</button></details>
+ <details><summary><i data-i="video_library"></i>Медиа</summary><button data-tab="movies">Кино</button><button data-tab="music">Музыка</button><button data-tab="sovsek">Мое_совсек</button><button data-tab="comics">Комиксы</button></details>
+ <div class="nv-bottom"><button data-tab="messages"><i data-i="forum"></i>Сообщения</button><button data-tab="settings"><i data-i="settings"></i>Настройки</button></div>
+ </nav>
             <nav class="sidebar-nav main-nav">
                 <button type="button" data-search-open><i data-i="search"></i><span>Поиск</span></button>
                 <button type="button" data-tab="today"><i data-i="today"></i><span>Сегодня</span></button>
@@ -648,7 +655,7 @@
                 <header class="page-head page-head-sm">
                     <div class="page-head-t"><div class="dnd-kicker"><i data-i="d20"></i>ДНД</div><h1 class="page-title">Сюжет</h1></div>
                 </header>
-                <div id="dnd-plot-host" class="bd-host"></div>
+                <div class="nv-plot-layout"><div id="dnd-plot-host" class="bd-host"></div><aside class="nv-inspector" aria-label="Предложения ChatGPT"><div class="nv-ins-head"><i data-i="forum"></i><b>ChatGPT</b><span class="nv-label" id="nv-count"></span></div><div class="nv-ins-body"><h3>Изменения сюжета</h3><p id="nv-hint">Подключите iLife к ChatGPT.</p><div id="nv-queue"></div><button type="button" class="btn" id="nv-refresh">Обновить</button><button type="button" class="btn" id="nv-undo" hidden>Отменить последнее добавление ИИ</button><p class="nv-ok" id="nv-result" role="status"></p></div></aside></div>
             </section>
 
             <!-- ===================== ДНД: НАСТРОЙКИ ===================== -->
@@ -1332,6 +1339,7 @@
                         <p class="hint" style="margin-bottom:16px"><b>Не для коммерческого использования:</b> приложение создано только для личных, некоммерческих целей — его нельзя продавать, сдавать в аренду или использовать в бизнесе. Логотип (папка «iLife ’09») — сторонняя картинка, права на неё принадлежат её владельцам; он используется здесь только в личных целях.</p>
 
                         <div id="changelog" class="changelog">
+                        <div class="cl-version"><h4>2.20.0 <span class="cl-tag">Fluent Desktop и сюжеты</span></h4><ul><li>Единые значки, командная панель, светлая и тёмная темы.</li><li>Отдельное разрешение MCP для сюжетных блоков и связей, пакетное подтверждение, безопасная отмена добавлений.</li></ul></div>
                         <h4 class="cl-head"><i data-i="history"></i>Журнал изменений</h4>
                         <div class="cl-version"><h4>2.18.0 <span class="cl-tag">Интеграция ChatGPT</span></h4><ul><li>Защищённый MCP-сервер, отдельные разрешения и очередь карточек.</li><li>Дословные записи дневника и наблюдения настроения в течение дня.</li></ul></div>
                         <div class="cl-version">
@@ -2289,5 +2297,6 @@
     <script src="js/day-summary.js"></script>
     <script src="js/drawer.js"></script>
     <script src="js/app.js"></script>
+<script src="js/desktop-next.js"></script>
 </body>
 </html>

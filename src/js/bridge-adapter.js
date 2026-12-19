@@ -34,6 +34,28 @@
         case 'work_log':{use('dayplan');if(exists())break;const r=edit(d.id,'rate');if(d.date>day(now))throw Error('Дата в будущем');a.push({...base,kind:'log',date:d.date,rateId:r.id,name:r.name,per:r.per,unit:r.per==='hour'?'ч':r.unit,price:+r.price||0,qty:d.qty,note:d.note||''});break;}
         case 'script_add':use('scripts');if(!exists())a.unshift({...base,title:d.title,kind:'film',status:'idea',logline:d.text.slice(0,300),genre:'',theme:'',els:[],chars:{},beats:[],notes:d.text});break;
         case 'dnd_add':use('dnd');if(!exists())a.unshift({...base,title:d.title,system:'ДНД',status:'idea',desc:d.text,hue:210,source:'created',files:{},board:{items:[],grid:24,snap:true},plot:{items:[]},chars:[]});break;
+        case 'dnd_plot_patch': {
+            use('dnd');if(exists())break;
+            const g=edit(d.game_id);g.plot=g.plot||{items:[]};if(!Array.isArray(g.plot.items))throw Error('Повреждённая доска');
+            const items=g.plot.items, aliases=new Map(), created=[];
+            let right=items.reduce((m,b)=>b.t==='block'?Math.max(m,(Number(b.x)||0)+(Number(b.w)||240)):m,0);
+            let z=items.reduce((m,b)=>Math.max(m,Number(b.z)||0),0);
+            const blockId=ref=>aliases.get(ref)||ref;
+            for(const [n,b] of d.changes.blocks.entries()){
+                const bid=id+'_b'+n;if(items.some(x=>x.id===bid))throw Error('Конфликт ID блока');
+                aliases.set(b.ref,bid);
+                const pos=b.x===undefined?{x:right+100+Math.floor(n/4)*320,y:(n%4)*200}:{x:b.x,y:b.y};
+                items.push({id:bid,t:'block',...pos,w:250,h:150,z:++z,kind:b.kind,title:b.title,text:b.text,intro:[],tags:[],chars:[],status:'plan'});created.push(bid);
+            }
+            for(const [n,l] of d.changes.links.entries()){
+                const from=blockId(l.from),to=blockId(l.to);
+                if(!items.some(x=>x.id===from&&x.t==='block')||!items.some(x=>x.id===to&&x.t==='block'))throw Error('Блок связи не найден в выбранной кампании');
+                if(items.some(x=>x.t==='conn'&&x.from?.id===from&&x.to?.id===to&&String(x.label||'')===l.label))continue;
+                const cid=id+'_c'+n;if(items.some(x=>x.id===cid))throw Error('Конфликт ID связи');
+                items.push({id:cid,t:'conn',x:0,y:0,z:0,from:{id:from,side:'auto'},to:{id:to,side:'auto'},style:'curve',head:'end',dash:false,color:'#6ea6d8',width:2,label:l.label});created.push(cid);
+            }
+            g.bridgePlotHistory=[...(g.bridgePlotHistory||[]),{id,created,at:now,originals:items.filter(x=>created.includes(x.id)).map(x=>JSON.stringify(x))}];touch(g);break;
+        }
         default:throw Error('Операция не поддерживается');
         }
         return {key,records:a};
@@ -50,7 +72,10 @@
         add('people',list(s,'extra').filter(r=>r.kind==='person').map(r=>({...pick(r,['id','kind','name','date','type','createdAt']),note:r.gifts||''})));
         add('work',f('dayplan',['kind','name','date','qty','price','per','unit','note'],r=>['rate','log'].includes(r.kind)));
         add('scripts',list(s,'scripts').map(r=>({...pick(r,['id','title','status','createdAt','updatedAt']),text:r.notes||r.logline||''})));
-        add('dnd',list(s,'dnd').map(r=>({...pick(r,['id','title','status','createdAt','updatedAt']),text:r.desc||''})));return out;
+        add('dnd',list(s,'dnd').map(r=>({...pick(r,['id','title','status','createdAt','updatedAt']),text:r.desc||''})));
+        add('dnd_plot',list(s,'dnd').flatMap(g=>[{
+            id:g.id,kind:'campaign',title:g.title,updatedAt:g.updatedAt
+        },...(g.plot?.items||[]).filter(b=>['block','conn'].includes(b.t)&&!b.secret).map(b=>b.t==='block'?{id:b.id,game_id:g.id,kind:'block',node_kind:b.kind,title:b.title||'',text:b.text||'',x:b.x||0,y:b.y||0,status:b.status||'plan'}:{id:b.id,game_id:g.id,kind:'connection',from_id:b.from?.id||'',to_id:b.to?.id||'',text:b.label||''}).filter(b=>b.kind!=='connection'||(g.plot.items.some(n=>n.id===b.from_id&&n.t==='block'&&!n.secret)&&g.plot.items.some(n=>n.id===b.to_id&&n.t==='block'&&!n.secret)))]));return out;
     }
     const api={apply,projection};if(typeof module==='object'&&module.exports)module.exports=api;else root.ILBridgeAdapter=api;
 })(typeof globalThis==='object'?globalThis:this);
