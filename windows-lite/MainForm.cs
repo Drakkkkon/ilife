@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Threading;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
@@ -18,6 +19,21 @@ namespace ILifeLite
         private readonly string homeOrigin;
         private readonly WebView2 web = new WebView2();
         private readonly string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "iLife Lite");
+        // Windows 11 native DWM appearance; preserve the standard resizable caption,
+        // Snap Layouts, system menu, accessibility and WebView2 profile.
+        [DllImport("dwmapi.dll", PreserveSig=true)]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+        private bool dark = true;
+        private static void Dwm(IntPtr hwnd, int attr, int val) { try { DwmSetWindowAttribute(hwnd,attr,ref val,sizeof(int)); } catch (DllNotFoundException) {} catch (EntryPointNotFoundException) {} }
+        private void ApplyNativeTheme()
+        {
+            if(!IsHandleCreated) return;
+            Dwm(Handle,20,dark?1:0); // Immersive dark caption
+            Dwm(Handle,33,2);       // Rounded corners, Windows 11
+            Dwm(Handle,38,2);       // System backdrop: Mica, supported on Win11 22H2+
+            BackColor=dark?Color.FromArgb(24,29,36):Color.FromArgb(246,248,251);
+        }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); ApplyNativeTheme(); }
         private FormWindowState lastState = FormWindowState.Normal;
         private bool fullscreen;
         private Rectangle beforeFullscreen;
@@ -128,6 +144,7 @@ namespace ILifeLite
                         relayForm = new Form { Text="iLife — подключение ChatGPT", Size=new Size(650,720), StartPosition=FormStartPosition.CenterScreen };
                         relay = new WebView2 { Dock=DockStyle.Fill };
                         relayForm.Controls.Add(relay);
+                        relayForm.HandleCreated += (sender,args)=>{Dwm(relayForm.Handle,20,dark?1:0);Dwm(relayForm.Handle,33,2);Dwm(relayForm.Handle,38,3);};
                         relayForm.FormClosing += (sender, args) => { if (!exiting && args.CloseReason == CloseReason.UserClosing){args.Cancel=true;relayForm.Hide();} };
                         await relay.EnsureCoreWebView2Async(environment);
                         relay.CoreWebView2.Settings.AreDevToolsEnabled=false;
@@ -176,6 +193,7 @@ namespace ILifeLite
                 if (!IsHome(core.Source) || !IsHome(e.Source)) return;
                 if (m == "fullscreen") SetFullscreen(!fullscreen);
                 else if (m == "update") updater.Check(true);
+                else if (m == "theme-dark" || m == "theme-light") { dark=m=="theme-dark"; ApplyNativeTheme(); }
             };
             core.Navigate(home);
             updater.StartTimer();
