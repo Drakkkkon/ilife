@@ -99,7 +99,8 @@
                 <button type="button" data-tab="day-cal"><i data-i="calendar_month"></i><span>Календарь</span></button>
                 <button type="button" data-tab="day-habits"><i data-i="repeat_habit"></i><span>Привычки</span></button>
                 <button type="button" data-tab="day-people"><i data-i="cake"></i><span>Люди и даты</span></button>
-                <button type="button" data-tab="day-stats"><i data-i="bar_chart"></i><span>Итоги</span></button>
+                <button type="button" data-tab="day-summary"><i data-i="today"></i><span>Итоги дня</span></button>
+                <button type="button" data-tab="day-stats"><i data-i="bar_chart"></i><span>Статистика</span></button>
             </nav>
             <nav class="sidebar-nav diary-nav" aria-label="Дневник">
                 <button type="button" class="nav-back" data-nav-back><i data-i="arrow_back"></i><span>Назад</span></button>
@@ -289,6 +290,7 @@
                 <header class="page-head">
                     <div class="page-head-t"><div class="dnd-kicker" id="td-date"></div><h1 class="page-title">Сегодня</h1></div>
                 </header>
+                <button type="button" class="btn btn-primary" id="td-summary"><i data-i="today"></i>Итоги дня</button>
                 <div id="td-body"></div>
             </section>
 
@@ -978,6 +980,29 @@
                     <div class="page-head-t"><div class="dnd-kicker"><i data-i="today"></i>Мой день</div><h1 class="page-title">Люди и даты</h1></div><button type="button" class="btn btn-primary" id="pp-new"><i data-i="add"></i>Дата</button>
                 </header>
                 <div id="pp-list"></div>
+            </section>
+            <section id="day-summary" class="tab" data-tab="day-summary">
+                <header class="page-head">
+                    <div class="page-head-t"><div class="dnd-kicker"><i data-i="today"></i>Мой день</div><h1 class="page-title">Итоги дня</h1></div>
+                    <button type="button" class="btn" id="ds-today">Сегодня</button>
+                </header>
+                <div class="ds-datebar">
+                    <button type="button" class="icon-btn" id="ds-prev" aria-label="Предыдущий день"><i data-i="chevron_left"></i></button>
+                    <div><b id="ds-date-label"></b><input type="date" id="ds-date" aria-label="Выбрать дату"></div>
+                    <button type="button" class="icon-btn" id="ds-next" aria-label="Следующий день"><i data-i="chevron_right"></i></button>
+                </div>
+                <div id="ds-body"></div>
+                <div class="card ds-inbox">
+                    <h3 class="card-title"><span class="ico"><i data-i="chat"></i></span><span class="ttl">Записи от ChatGPT</span><button type="button" id="ds-refresh" class="icon-btn" aria-label="Обновить очередь"><i data-i="refresh"></i></button></h3>
+                    <div class="card-body">
+                        <p class="hint" id="ds-status" aria-live="polite"></p>
+                        <div id="ds-backlog"></div>
+                        <div id="ds-pending"></div>
+                        <button type="button" class="btn btn-primary ds-confirm" id="ds-confirm" disabled><i data-i="check"></i><span>Подтвердить записи</span></button>
+                        <p class="hint" id="ds-confirm-note">Будут сохранены только показанные записи выбранного дня. Другие дни не меняются.</p>
+                        <p class="hint" id="ds-result" role="status"></p>
+                    </div>
+                </div>
             </section>
             <section id="day-stats" class="tab" data-tab="day-stats">
                 <header class="page-head">
@@ -2154,7 +2179,8 @@
             <button type="button" data-tab="day-cal"><span class="pill"><i data-i="calendar_month"></i></span><span>Календарь</span></button>
             <button type="button" data-tab="day-habits"><span class="pill"><i data-i="repeat_habit"></i></span><span>Привычки</span></button>
             <button type="button" data-tab="day-people"><span class="pill"><i data-i="cake"></i></span><span>Даты</span></button>
-            <button type="button" data-tab="day-stats"><span class="pill"><i data-i="bar_chart"></i></span><span>Итоги</span></button>
+            <button type="button" data-tab="day-summary"><span class="pill"><i data-i="today"></i></span><span>Итоги дня</span></button>
+            <button type="button" data-tab="day-stats"><span class="pill"><i data-i="bar_chart"></i></span><span>Статистика</span></button>
         </nav>
         <nav class="mobile-nav diary-nav" aria-label="Дневник">
             <button type="button" class="nav-back" data-nav-back><span class="pill"><i data-i="arrow_back"></i></span><span>Назад</span></button>
@@ -2245,6 +2271,7 @@
     <script src="js/bridge-schema.js"></script>
     <script src="js/bridge-adapter.js"></script>
     <script src="js/bridge.js"></script>
+    <script src="js/day-summary.js"></script>
     <script src="js/drawer.js"></script>
     <script src="js/app.js"></script>
 </body>
