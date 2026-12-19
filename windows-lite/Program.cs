@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace ILifeLite
@@ -14,12 +15,16 @@ namespace ILifeLite
             using (var mutex = new Mutex(true, "kz.drakkkkon.ilifelite.single", out first))
             {
                 var wake = new EventWaitHandle(false, EventResetMode.AutoReset, "kz.drakkkkon.ilifelite.wake");
-                if (!first) { wake.Set(); return; }
+                using (var shutdown = new EventWaitHandle(false, EventResetMode.AutoReset, "kz.drakkkkon.ilifelite.shutdown"))
+                {
+                bool stop = args.Contains("--shutdown");
+                if (!first) { if (stop) shutdown.Set(); else wake.Set(); return; }
+                if (stop) return;
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 string home = "https://drakkkkon.github.io/ilife/";
-                foreach (var a in args) if (a.StartsWith("--home=", StringComparison.Ordinal)) home = a.Substring(7);
-                Application.Run(new MainForm(home, wake));
+                Application.Run(new MainForm(home, wake, shutdown, args.Contains("--background")));
+                }
             }
         }
     }

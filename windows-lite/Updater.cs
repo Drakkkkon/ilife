@@ -15,13 +15,14 @@ namespace ILifeLite
     // В нём version, url (установщик iLife_Lite_Setup_vX.Y.Z.exe), sha256, size. Скачанное сверяем и запускаем мастер установки.
     internal sealed class Updater
     {
-        private const string UpdateUrl = "https://raw.githubusercontent.com/Drakkkkon/ilife/main/windows-lite/update.json";
+        private const string UpdateUrl = "https://github.com/Drakkkkon/ilife/releases/latest/download/update.json";
         private readonly Form owner;
         private readonly string dataDir;
         private bool busy;
+        private readonly Action quit;
         private System.Windows.Forms.Timer timer;
 
-        public Updater(Form owner, string dataDir) { this.owner = owner; this.dataDir = dataDir; }
+        public Updater(Form owner, string dataDir, Action quit) { this.owner = owner; this.dataDir = dataDir; this.quit = quit; }
 
         public void StartTimer()
         {
@@ -66,6 +67,7 @@ namespace ILifeLite
                     if (manual) MessageBox.Show(owner, "У вас последняя версия программы (" + current + ").", "iLife", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
+                if (!Uri.TryCreate(url,UriKind.Absolute,out var u) || u.Scheme!="https" || u.Host!="github.com" || !u.AbsolutePath.StartsWith("/Drakkkkon/ilife/releases/download/",StringComparison.Ordinal) || !System.Text.RegularExpressions.Regex.IsMatch(sha,"^[a-f0-9]{64}$") || size<=0 || size>200000000) throw new Exception("Недопустимый манифест обновления");
                 if (!manual) { try { if (File.ReadAllText(SkipFile).Trim() == ver) return; } catch { } }
                 var ask = MessageBox.Show(owner, "Вышла новая версия программы iLife Lite " + ver + " (у вас " + current + ").\n\n" + (notes.Length > 0 ? notes + "\n\n" : "") + "Сам iLife уже обновился. Это обновление оболочки программы для Windows.\n\nСкачать и установить?\n\nДа — скачать и установить, Нет — позже, Отмена — пропустить эту версию.", "iLife", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                 if (ask == DialogResult.Cancel) { Directory.CreateDirectory(dataDir); File.WriteAllText(SkipFile, ver); return; }
@@ -86,7 +88,7 @@ namespace ILifeLite
                 }
                 if (MessageBox.Show(owner, "Обновление скачано. Сейчас iLife закроется и откроется мастер установки. Ваши данные сохранятся.", "iLife", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
                 Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
-                Application.Exit();
+                quit();
             }
             catch (Exception ex)
             {
