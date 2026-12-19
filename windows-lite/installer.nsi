@@ -16,6 +16,9 @@ Unicode true
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
+!include "StrFunc.nsh"
+${StrStr}
+${UnStrStr}
 
 Name "${APPNAME} ${VERSION}"
 OutFile "${OUT}"
@@ -52,9 +55,16 @@ VIAddVersionKey /LANG=1049 "LegalCopyright" "Личное некоммерчес
 Section "iLife Desktop" SecMain
   SectionIn RO
   ; закрыть запущенный iLife, иначе файлы не заменятся
-  IfFileExists "$INSTDIR\${EXE}" 0 +3
-    ExecWait '"$INSTDIR\${EXE}" --shutdown'
-    Sleep 1500
+  ; Old iLife Lite does not implement --shutdown; never launch it from setup.
+  Sleep 1500
+  nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq ${EXE}" /NH'
+  Pop $0
+  Pop $1
+  ${StrStr} $2 $1 "${EXE}"
+  ${If} $2 != ""
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Сначала закройте iLife. В Desktop выберите Выход в системном трее, затем снова запустите мастер."
+    Abort
+  ${EndIf}
   SetOutPath "$INSTDIR"
   File /r "${SRC}\*.*"
   File "build\icon.ico"
@@ -90,9 +100,14 @@ Section "Автозапуск вместе с Windows" SecAutoStart
 SectionEnd
 
 Section "Uninstall"
-  IfFileExists "$INSTDIR\${EXE}" 0 +3
-    ExecWait '"$INSTDIR\${EXE}" --shutdown'
-    Sleep 1500
+  nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq ${EXE}" /NH'
+  Pop $0
+  Pop $1
+  ${UnStrStr} $2 $1 "${EXE}"
+  ${If} $2 != ""
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Выйдите из iLife через системный трей и повторите удаление."
+    Abort
+  ${EndIf}
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "iLifeDesktop"
   Delete "$DESKTOP\${APPNAME}.lnk"
   RMDir /r "$SMPROGRAMS\${APPNAME}"
