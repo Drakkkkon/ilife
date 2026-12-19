@@ -18,6 +18,7 @@
         const touch=x=>{x.bridgeOps=[...new Set([...(x.bridgeOps||[]),id])];x.updatedAt=Math.max(now,(Number(x.updatedAt)||0)+1);};
         switch(op.kind){
         case 'diary_append': {use('diary');if(exists())break;let e=a.find(x=>x.date===d.date);if(!e){e={...base,id:'dy'+d.date,date:d.date,html:'',text:'',files:[]};a.push(e);}e.bridgeEntries=[...(e.bridgeEntries||[]),{id,text:d.text,at:now}];e.html=(e.html||'')+'<p>'+escape(d.text).replace(/\r\n|\r|\n/g,'<br>')+'</p>';e.text=((e.text||'')+'\n'+d.text).slice(0,20000);touch(e);break;}
+        case 'finance_add': {use('extra');if(exists())break;if(d.date>day(now))throw Error('Дата операции в будущем');a.push({...base,kind:'finance_tx',date:d.date,time:d.time||'',type:d.type,amountMinor:d.amount_minor,currency:'KZT',category:d.category,note:(d.note||'').slice(0,2000)});break;}
         case 'mood_add': {use('meds');if(exists())break;a.push({...base,kind:'mood_event',date:d.date,time:d.time,mood:d.mood,note:d.note||'',...(d.score===undefined?{}:{score:d.score})});let e=a.find(x=>x.kind==='mood'&&x.date===d.date);if(!e){e={...base,id:'mood'+d.date,kind:'mood',date:d.date,mood:'',color:'',note:''};a.push(e);}if(!e.bridgeMoodTime||d.time>=e.bridgeMoodTime){e.mood=d.mood;e.color='';e.bridgeMoodTime=d.time;}if(d.note)e.note=[e.note,d.time+' — '+d.note].filter(Boolean).join('\n');touch(e);break;}
         case 'medication_taken': {use('meds');if(exists())break;const e=edit(d.id,'plan');if(d.date>day(now)||!active(e,d.date)||!(e.times||[]).includes(d.time))throw Error('Нет такого запланированного приёма');e.taken=e.taken||{};e.taken[d.date]=[...new Set([...(e.taken[d.date]||[]),d.time])].sort();touch(e);break;}
         case 'prescription_note':use('meds');if(!exists())a.unshift({...base,kind:'rx',type:'recipe',date:d.date,title:d.title,doctor:d.doctor||'',note:d.note,files:[],bridgeTextOnly:true});break;
@@ -65,6 +66,7 @@
         add('diary',list(s,'diary').flatMap(r=>[{...pick(r,['id','date','text','createdAt','updatedAt'])},...(r.bridgeEntries||[]).map(e=>({id:e.id,date:r.date,text:e.text,createdAt:e.at,kind:'verbatim'}))]));
         add('mood',f('meds',['kind','date','time','mood','note','score'],r=>['mood','mood_event'].includes(r.kind)));
         add('meds',list(s,'meds').filter(r=>['plan','rx','order'].includes(r.kind)).map(r=>({...pick(r,['id','kind','date','drug','dose','note','times','taken','from','to','mode','wd','every','title','doctor','clinic','createdAt','updatedAt']),...(r.kind==='order'?{text:[r.diagnosis,r.comment,...(r.drugs||[]).map(d=>[d.name,d.dose,d.how,d.days].filter(Boolean).join(' '))].filter(Boolean).join('\n')}:{} )})));
+        add('finance',f('extra',['kind','date','time','type','amountMinor','currency','category','note'],r=>r.kind==='finance_tx'&&!r.deletedAt));
         add('tasks',f('dayplan',['kind','text','date','from','to','mode','times','done','note'],r=>r.kind==='task'));
         add('shopping',f('todos',['name','qty','store','done','price'],r=>r.type==='buy'));
         add('movies',list(s,'movies').map(r=>({...pick(r,['id','title','year','type','status','note','updatedAt']),rating:r.myRating,createdAt:r.addedAt})));

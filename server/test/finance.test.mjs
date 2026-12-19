@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import finance from '../../src/js/finance.js';
+import adapter from '../../src/js/bridge-adapter.js';
+import schema from '../../src/js/bridge-schema.js';
+const now=Date.parse('2026-12-19T10:00Z');
+test('validated money, exact minor units, income, expense and transfers',()=>{
+ assert.equal(finance.minor('120,45'),12045);
+ assert.throws(()=>finance.minor('-1'));
+ assert.throws(()=>finance.normalize({type:'income',date:'2026-02-30',category:'X',amount:1}));
+ const data={tx:[{id:'1',type:'income',date:'2026-12-19',amount:1000,category:'Work'},{id:'2',type:'expense',date:'2026-12-19',amount:'123.45',category:'Food'},{id:'3',type:'expense',date:'2026-12-19',amount:50,isSystem:true}]};
+ const {added,invalid}=finance.importMyMoney(data,[{id:'habit',kind:'habit'}],now);
+ assert.equal(invalid,0); assert.deepEqual(finance.totals(added),{income:100000,expense:12345,transfer:5000,net:82655});
+ added[0].deletedAt=now;
+ assert.equal(finance.rows(added).length,2);
+ assert.equal(finance.importMyMoney(data,added).duplicate,3);
+ assert.equal(finance.importMyMoney(data,added).added.length,0);
+});
+test('finance bridge requires an explicit read grant, preserves non-finance records and rejects future entries',()=>{
+ const habit={id:'habit',kind:'habit',name:'Read'};
+ const data={date:'2026-12-19',type:'expense',amount_minor:25000,category:'Food',note:'Test'};
+ const operation={id:'mcp_finance01',kind:'finance_add',data};
+ const s={extra:[habit]};
+ const r=adapter.apply(s,operation,now,'Test');
+ assert.deepEqual(r.records[0],habit);
+ assert.equal(r.records[1].amountMinor,25000);
+ assert.deepEqual(adapter.apply({extra:r.records},operation,now,'Test').records,r.records);
+ assert.equal(adapter.projection({extra:r.records},{habits:{read:true}}).finance,undefined);
+ assert.equal(adapter.projection({extra:r.records},{finance:{read:true}}).finance.length,1);
+ assert.throws(()=>adapter.apply(s,{...operation,data:{...data,date:'2026-12-20'}},now,'Test'));
+ assert.throws(()=>schema.validate('finance_add',{...data,amount_minor:-50}));
+});

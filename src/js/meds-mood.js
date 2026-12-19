@@ -25,7 +25,7 @@ const MOODS = [
     { k: 'inspired', n: 'Вдохновлённый', e: '✨', c: '#b388ff' },
     { k: 'love', n: 'Влюблённый', e: '🥰', c: '#ff6fa3' },
     { k: 'grateful', n: 'Благодарный', e: '🙏', c: '#f4a8c0' },
-    { k: 'none', n: 'Никакой', e: '😐', c: '#b0b4bc' },
+    { k: 'none', n: 'Нейтральный', e: '😐', c: '#b0b4bc' },
     { k: 'tired', n: 'Уставший', e: '😩', c: '#8d99ae' },
     { k: 'sleepy', n: 'Сонный', e: '😴', c: '#a5b4fc' },
     { k: 'sad', n: 'Грустный', e: '😢', c: '#4f83cc' },
@@ -201,4 +201,33 @@ function initMedMood() {
     $('#mood-wrap').addEventListener('scroll', () => { if (moodPop) moodPop.place(); }, { passive: true });
     window.addEventListener('scroll', () => { if (moodPop) moodPop.place(); }, { passive: true });
     window.addEventListener('resize', debounce(() => { if (!moodZoom && $('#med-mood').classList.contains('is-active') && !moodPop) renderMedMood(); }, 200));
+}
+
+// Категориальная лента не превращает эмоции в выдуманные баллы.
+function moodTimeline(events) {
+    if (!events.length) return '';
+    return '<div class="mood-timeline" aria-label="Последовательность наблюдений">' + events.map(e => {
+        const m=moodByKey(e.mood);if(!m)return '';
+        return '<div class="mood-episode" style="--mood-color:'+m.c+'"><small>'+esc(e.time)+'</small><span class="emoji">'+m.e+'</span><b>'+esc(m.n)+'</b>'+(Number.isFinite(e.score)?'<small>'+e.score+'/10</small>':'')+'</div>';
+    }).join('')+'</div>';
+}
+function initMoodObservations(){
+    const form=$('#mood-event-form');if(!form)return;
+    const type=$('#mood-event-type');type.innerHTML=MOODS.map(m=>'<option value="'+m.k+'">'+m.e+' '+esc(m.n)+'</option>').join('');type.value='none';
+    const t=almatyParts();$('#mood-event-time').value=String(t.h).padStart(2,'0')+':'+String(t.mi).padStart(2,'0');
+    // Если имя полей времени изменилось в ядре, остаётся нативный ввод с обязательной валидацией.
+    form.addEventListener('submit',e=>{
+        e.preventDefault();const date=$('#bridge-mood-date').value,time=$('#mood-event-time').value,mood=type.value,note=$('#mood-event-note').value.trim(),raw=$('#mood-event-score').value;
+        if(lkLocked('diary')||!ILFinance.validDate(date)||date>todayKey()||!time||!ILFinance.validTime(time)||!moodByKey(mood)){toast('Проверьте дату, время и настроение');return;}
+        const score=raw===''?undefined:Number(raw);if(score!==undefined&&(!Number.isInteger(score)||score<0||score>10)){toast('Оценка должна быть от 0 до 10');return;}
+        const now=Date.now(),next=structuredClone(meds),event={id:uid('moodev'),kind:'mood_event',date,time,mood,note,createdAt:now,updatedAt:now,...(score===undefined?{}:{score})};
+        next.push(event);let day=next.find(x=>x.kind==='mood'&&x.date===date);
+        if(!day){day={id:'mood'+date,kind:'mood',date,mood,color:'',note:'',createdAt:now,updatedAt:now};next.push(day);}
+        const latest=next.filter(x=>x.kind==='mood_event'&&x.date===date).sort((a,b)=>a.time.localeCompare(b.time)||a.createdAt-b.createdAt).at(-1);
+        if(latest===event){day.mood=mood;day.bridgeMoodTime=time;if(!day.color)day.color='';}
+        if(note)day.note=[day.note,time+' — '+note].filter(Boolean).join('\n');
+        day.updatedAt=Math.max(now,(day.updatedAt||0)+1);
+        if(!LS.set('meds',next))return;meds=next;cloudLocalChanged();LS.set('meds',meds);renderMedMood();ilBridgeMoodChart();renderDyMood();if(typeof dsRefreshOpen==='function')dsRefreshOpen();
+        $('#mood-event-note').value='';$('#mood-event-score').value='';toast('Наблюдение сохранено');
+    });
 }

@@ -14,11 +14,11 @@ function dsFinance(purchases){
     for(const p of purchases){if(p.price==null||p.price===''||!Number.isFinite(Number(p.price))||Number(p.price)<0){missing++;continue;}const code=p.currency||'KZT';totals[code]=(totals[code]||0)+Number(p.price);}
     return {totals,missing};
 }
-function dsMoodChart(events){
+function dsMoodChart(events, numericOnly=false){
     const rated=events.filter(e=>Number.isFinite(e.score)&&e.score>=0&&e.score<=10&&/^\d{2}:\d{2}$/.test(e.time));
-    if(!rated.length)return '';
+    if(!rated.length)return numericOnly?'':moodTimeline(events);
     const dots=rated.map(e=>{const [h,m]=e.time.split(':').map(Number);return [24+(h*60+m)/1440*276,98-e.score*8];});
-    return '<svg class="ds-chart" viewBox="0 0 320 124" role="img" aria-label="Самооценка настроения в течение дня от 0 до 10"><g class="ds-grid"><path d="M24 18H300 M24 58H300 M24 98H300"/></g><g class="ds-axis"><text x="2" y="21">10</text><text x="8" y="61">5</text><text x="8" y="101">0</text><text x="24" y="116">00:00</text><text x="145" y="116">12:00</text><text x="272" y="116">24:00</text></g><polyline class="ds-curve" points="'+dots.map(p=>p.join(',')).join(' ')+'"/>'+dots.map(p=>'<circle class="ds-dot" cx="'+p[0]+'" cy="'+p[1]+'" r="4"/>').join('')+'</svg>';
+    return (numericOnly?'':moodTimeline(events))+'<svg class="ds-chart" viewBox="0 0 320 124" role="img" aria-label="Самооценка настроения в течение дня от 0 до 10"><g class="ds-grid"><path d="M24 18H300 M24 58H300 M24 98H300"/></g><g class="ds-axis"><text x="2" y="21">10</text><text x="8" y="61">5</text><text x="8" y="101">0</text><text x="24" y="116">00:00</text><text x="145" y="116">12:00</text><text x="272" y="116">24:00</text></g><polyline class="ds-curve" points="'+dots.map(p=>p.join(',')).join(' ')+'"/>'+dots.map(p=>'<circle class="ds-dot" cx="'+p[0]+'" cy="'+p[1]+'" r="4"/>').join('')+'</svg>';
 }
 function renderDaySummary(){
     if(!dsDay||!$('#ds-body'))return;
@@ -30,6 +30,7 @@ function renderDaySummary(){
     const completed=tasks.filter(t=>t.done).length;
     const habits=exList('habit').filter(h=>!h.createdAt||dayKey(h.createdAt)<=day).map(h=>({name:h.name,done:hbMarks(h.id).has(day)})),habitDone=habits.filter(h=>h.done).length;
     const logs=wkLogsOn(day),purchases=todos.filter(t=>t.type==='buy'&&t.done&&t.doneAt&&dayKey(t.doneAt)===day),fin=dsFinance(purchases);
+    const financial=typeof financeCurrent==='function'?financeCurrent().filter(r=>r.date===day):[], actual=ILFinance.totals(financial);
     const spent=Object.entries(fin.totals).map(([c,n])=>fmtCur(n,c)).join(' · ');
     const mood=locked?null:moodRec(day),events=locked?[]:meds.filter(m=>m.kind==='mood_event'&&m.date===day).sort((a,b)=>a.time.localeCompare(b.time)),di=locked?null:dyGet(day);
     const movieRows=movies.filter(m=>[m.addedAt,m.watchedAt,m.startedAt].some(t=>t&&dayKey(t)===day));
@@ -38,6 +39,8 @@ function renderDaySummary(){
     html+='<div class="ds-metrics">'+dsMetric('Лекарства',taken+' / '+doses.length,'Отмечено по графику',taken,doses.length)+dsMetric('Дела',completed+' / '+tasks.length,'Выполнено',completed,tasks.length)+dsMetric('Привычки',habitDone+' / '+habits.length,'Отмечено',habitDone,habits.length)+'</div>';
     html+='<div class="ds-money"><div><span>Стоимость работы</span><strong>'+esc(logs.length?wkMoney(wkSum(logs)):'—')+'</strong><small>Начислено по расценкам</small></div><div><span>Покупки с ценой</span><strong>'+esc(spent||'—')+'</strong><small>'+esc(fin.missing?fin.missing+' без указанной цены':'Не все расходы')+'</small></div></div>';
     html+='<div class="ds-panel-grid">';
+    html+=dsSection('bar_chart','Финансы',(financial.length?dsRow('Доходы',financeMoney(actual.income))+dsRow('Расходы',financeMoney(actual.expense))+dsRow('Итог операций',financeMoney(actual.net)):'<p class="ds-empty">Нет зарегистрированных операций.</p>')+'<button type="button" class="btn" data-finance-open>Открыть финансы</button>','Только финансовый журнал. Покупки и начисления работы не дублируются.');
+
     html+=dsSection('medication','Лекарства',doses.length?doses.map(d=>dsRow(d.plan.drug,[d.time,d.plan.dose].filter(Boolean).join(' · '),d.taken?'Принято':'Не отмечено')).join(''):dsEmpty('Нет приёмов по графику.'),'Время — из расписания, не фактическое время приёма.');
     html+=dsSection('task_alt','Дела',tasks.length?tasks.map(t=>dsRow(t.name,t.sub,t.done?'Готово':'Не отмечено')).join(''):dsEmpty('Нет дел на выбранную дату.'));
     html+=dsSection('repeat_habit','Привычки',habits.length?habits.map(h=>dsRow(h.name,'',h.done?'Готово':'Не отмечено')).join(''):dsEmpty('Нет привычек.'));
@@ -47,7 +50,7 @@ function renderDaySummary(){
     html+=dsSection('bar_chart','Работа',logs.length?logs.map(l=>dsRow(l.name,[wkNum(l.qty)+' '+(l.unit||''),l.note].filter(Boolean).join(' · '),wkMoney((+l.qty||0)*(+l.price||0)))).join(''):dsEmpty('Работа не зарегистрирована.'),'Расчёт по журналу, не банковские поступления.');
     if(movieRows.length)html+=dsSection('movie','Кино',movieRows.map(m=>dsRow(m.title,'',m.watchedAt&&dayKey(m.watchedAt)===day?'Просмотрено':m.startedAt&&dayKey(m.startedAt)===day?'Начат просмотр':'Добавлено')).join(''));
     if(ideaRows.length)html+=dsSection('lightbulb','Идеи',ideaRows.map(i=>dsRow(i.text||'Вложение')).join(''));
-    html+='</div></div></article>';$('#ds-body').innerHTML=html;
+    html+='</div></div></article>';$('#ds-body').innerHTML=html;$('#ds-body [data-finance-open]')?.addEventListener('click',()=>showTab('finance'));
     dsRenderQueue();
 }
 function dsPendingLabel(q){

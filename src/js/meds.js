@@ -77,7 +77,7 @@ function medTabOpened(id) {
     if (id === 'med-rx') renderMedRx();
     if (id === 'med-orders') { renderMedOrders(); if (typeof medDrugImgsAuto === 'function') setTimeout(medDrugImgsAuto, 600); }
     if (id === 'med-schedule' && typeof renderMedSchedule === 'function') renderMedSchedule();
-    if (id === 'med-mood' && typeof renderMedMood === 'function') renderMedMood();
+    if (id === 'med-mood' && typeof renderMedMood === 'function') { renderMedMood(); if(typeof ilBridgeMoodChart==='function')ilBridgeMoodChart(); }
     if (id !== 'med-mood' && typeof moodClosePop === 'function') moodClosePop();
 }
 

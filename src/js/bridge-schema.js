@@ -1,10 +1,11 @@
 'use strict';
 // Общий контракт браузера и сервера; разрешённые поля задаются явно.
 (function(root) {
-    const sections = { diary:'Дневник', mood:'Настроение', meds:'Лекарства', tasks:'Дела и встречи', shopping:'Покупки', movies:'Кино', ideas:'Идеи', habits:'Привычки', people:'Люди и даты', work:'Работа', scripts:'Сценарии', dnd:'ДНД', dnd_plot:'Сюжеты ДНД' };
+    const sections = { diary:'Дневник', mood:'Настроение', meds:'Лекарства', tasks:'Дела и встречи', shopping:'Покупки', movies:'Кино', ideas:'Идеи', habits:'Привычки', people:'Люди и даты', work:'Работа', scripts:'Сценарии', dnd:'ДНД', dnd_plot:'Сюжеты ДНД', finance:'Финансы' };
     const moods = ['joy','glad','calm','energy','inspired','love','grateful','none','tired','sleepy','sad','lonely','anxious','stress','irritated','angry','sick'];
     const fields = {
         diary_append: ['diary', {date:'date', text:'long'}],
+        finance_add: ['finance', {date:'date',time:'?time',type:'fin_type',amount_minor:'minor',category:'short',note:'?long'}],
         mood_add: ['mood', {date:'date', time:'time', mood:'mood', note:'?long', score:'?score'}],
         medication_taken: ['meds', {id:'id', date:'date', time:'time'}],
         prescription_note: ['meds', {date:'date', title:'short', doctor:'?short', note:'long'}],
@@ -47,7 +48,7 @@
             if (v == null || (optional && v === '')) { if (optional) continue; throw Error('Обязательное поле: '+key); }
             if(type==='plot'){result[key]=plotChanges(v);continue;}
             let ok = false;
-            if (['long','short','id','date','time','mood','media','status','person'].includes(type) && typeof v === 'string') {
+            if (['long','short','id','date','time','mood','media','status','person','fin_type'].includes(type) && typeof v === 'string') {
                 if (type==='long') ok = v.length <= 80000 && !!v.trim();
                 if (type==='short') ok = v.length <= 160 && !!v.trim();
                 if (type==='id') ok = safeId.test(v);
@@ -56,8 +57,10 @@
                 if (type==='mood') ok = moods.includes(v);
                 if (type==='media') ok = ['movie','tv'].includes(v);
                 if (type==='status') ok = ['queue','watching','watched'].includes(v);
+                if (type==='fin_type') ok=['income','expense'].includes(v);
                 if (type==='person') ok = ['birthday','anniversary','other'].includes(v);
             } else if (typeof v==='number' && Number.isFinite(v)) {
+                if (type==='minor') ok=Number.isSafeInteger(v)&&v>0&&v<=1e12;
                 if (type==='score') ok = Number.isInteger(v)&&v>=0&&v<=10;
                 if (type==='rating') ok = Number.isInteger(v)&&v>=1&&v<=10;
                 if (type==='year') ok = Number.isInteger(v)&&v>=1880&&v<=2200;

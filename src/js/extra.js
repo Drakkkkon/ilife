@@ -361,7 +361,7 @@ function extraTabOpened(id) {
     if (id === 'day-people') renderPeople();
     if (id === 'day-stats') { stShift = 0; renderStats(); }
 }
-function extraAfterSync() { renderHabits(); renderPeople(); renderStats(); }
+function extraAfterSync() { renderHabits(); renderPeople(); renderStats(); if (typeof renderFinance === 'function') renderFinance(); }
 function initExtra() {
     $('#hb-new').addEventListener('click', () => hbSheet(null));
     $('#hb-list').addEventListener('click', e => {

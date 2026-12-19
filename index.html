@@ -42,6 +42,7 @@
     <script src="js/theme.js"></script>
     <link rel="stylesheet" href="css/fluent.css">
     <link rel="stylesheet" href="css/desktop-next.css">
+    <link rel="stylesheet" href="css/finance.css">
 </head>
 <body>
 
@@ -65,11 +66,11 @@
  <button data-tab="day-plan"><i data-i="checklist"></i><span>Дела и работа</span></button>
  <details><summary><i data-i="calendar_month"></i>Планирование</summary><button data-tab="day-cal"><i data-i="calendar_month"></i>Календарь</button><button data-tab="day-habits"><i data-i="repeat"></i>Привычки</button><button data-tab="day-people"><i data-i="person"></i>Люди и даты</button><button data-tab="day-stats"><i data-i="bar_chart"></i>Статистика</button></details>
  <div class="nv-caption">ЛИЧНОЕ</div>
- <button data-tab="diary"><i data-i="auto_stories"></i><span>Дневник</span></button>
+ <details><summary><i data-i="auto_stories"></i>Дневник</summary><button data-tab="diary-shelf"><i data-i="shelf"></i>Полки дневников</button><button data-tab="diary"><i data-i="edit_note"></i>Запись дня</button><button data-tab="med-mood"><i data-i="mood"></i>Настроение</button></details>
+ <button data-tab="finance"><i data-i="bar_chart"></i><span>Финансы</span></button>
  <button data-tab="med-schedule"><i data-i="medication"></i><span>Лекарства</span></button>
- <button data-tab="med-mood"><i data-i="mood"></i><span>Настроение</span></button>
  <button data-tab="todo"><i data-i="shopping_cart"></i><span>Покупки</span></button>
- <details><summary><i data-i="folder"></i>Документы</summary><button data-tab="med-rx">Рецепты</button><button data-tab="med-orders">Назначения врача</button><button data-tab="diary-shelf">Полка дневника</button></details>
+ <details><summary><i data-i="folder"></i>Документы</summary><button data-tab="med-rx">Рецепты</button><button data-tab="med-orders">Назначения врача</button></details>
  <div class="nv-caption">ТВОРЧЕСТВО</div>
  <button data-tab="ideas"><i data-i="lightbulb"></i><span>Идеи и проекты</span></button>
  <button data-tab="scripts"><i data-i="movie"></i><span>Сценарии</span></button>
@@ -123,12 +124,13 @@
                 <button type="button" data-tab="day-people"><i data-i="cake"></i><span>Люди и даты</span></button>
                 <button type="button" data-tab="day-summary"><i data-i="today"></i><span>Итоги дня</span></button>
                 <button type="button" data-tab="day-stats"><i data-i="bar_chart"></i><span>Статистика</span></button>
+                <button type="button" data-tab="finance"><i data-i="bar_chart"></i><span>Финансы</span></button>
             </nav>
             <nav class="sidebar-nav diary-nav" aria-label="Дневник">
                 <button type="button" class="nav-back" data-nav-back><i data-i="arrow_back"></i><span>Назад</span></button>
                 <div class="nav-title"><i data-i="auto_stories"></i>Дневник</div>
                 <button type="button" data-tab="diary"><i data-i="edit_note"></i><span>Запись дня</span></button>
-                <button type="button" data-tab="diary-shelf"><i data-i="shelf"></i><span>Полка</span></button>
+                <button type="button" data-tab="diary-shelf"><i data-i="shelf"></i><span>Полки</span></button>
                 <button type="button" data-tab="med-mood"><i data-i="mood"></i><span>Настроение</span></button>
             </nav>
             <!-- Меню раздела «ДНД»: заменяет главное, пока открыта любая страница ДНД (html[data-nav="dnd"]) -->
@@ -872,7 +874,7 @@
             <!-- ===================== ДНЕВНИК: ПОЛКА (книги-дни на полках-месяцах) ===================== -->
             <section id="diary-shelf" class="tab" data-tab="diary-shelf">
                 <header class="page-head">
-                    <div class="page-head-t"><div class="dnd-kicker"><i data-i="auto_stories"></i>Дневник</div><h1 class="page-title">Полка</h1></div>
+                    <div class="page-head-t"><div class="dnd-kicker"><i data-i="auto_stories"></i>Дневник</div><h1 class="page-title">Полки дневников</h1></div>
                     <button type="button" class="btn btn-primary" id="dy-shelf-write"><i data-i="edit_note"></i>Запись дня</button>
                 </header>
                 <div class="searchbar" style="margin-bottom:0.875rem"><i data-i="search"></i><input type="search" id="dy-q" placeholder="Поиск по дневнику" autocomplete="off" aria-label="Поиск по дневнику"></div>
@@ -988,7 +990,7 @@
                 </div>
                 <div class="list-head"><h2>За год</h2><span class="count" id="mood-count"></span></div>
                 <div id="mood-stats"></div>
-                <div class="card"><h3 class="card-title">Настроение в течение дня</h3><div class="card-body"><label class="field-label" for="bridge-mood-date">Дата</label><input type="date" id="bridge-mood-date"><div id="bridge-mood-events"></div></div></div>
+                <div class="card"><h3 class="card-title">Настроение в течение дня</h3><div class="card-body"><label class="field-label" for="bridge-mood-date">Дата</label><input type="date" id="bridge-mood-date"><div id="bridge-mood-events"></div><details class="card" id="mood-add-panel"><summary>Добавить наблюдение</summary><form id="mood-event-form" class="fin-form-grid"><label>Время<input type="time" id="mood-event-time" required></label><label>Настроение<select id="mood-event-type" required></select></label><label>Самооценка 0–10 (необязательно)<input type="number" min="0" max="10" step="1" id="mood-event-score"></label><label class="fin-wide">Эмоции и наблюдения<textarea id="mood-event-note" rows="2" maxlength="2000"></textarea></label><button type="submit" class="btn btn-primary">Сохранить наблюдение</button></form></details></div></div>
             </section>
 
             <section id="day-habits" class="tab" data-tab="day-habits">
@@ -1002,6 +1004,29 @@
                     <div class="page-head-t"><div class="dnd-kicker"><i data-i="today"></i>Мой день</div><h1 class="page-title">Люди и даты</h1></div><button type="button" class="btn btn-primary" id="pp-new"><i data-i="add"></i>Дата</button>
                 </header>
                 <div id="pp-list"></div>
+            </section>
+            <section id="finance" class="tab" data-tab="finance">
+                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">Мой день</div><h1 class="page-title">Финансы</h1></div></header>
+                <div class="card"><div class="card-body">
+                    <div class="fin-controls"><label>Период<select id="finance-period"><option value="month">Месяц</option><option value="today">Сегодня</option><option value="all">Всё время</option></select></label><label>Месяц<input type="month" id="finance-month"></label></div>
+                    <div class="fin-grid"><div class="fin-metric income"><small>Доходы</small><strong id="finance-income">—</strong></div><div class="fin-metric expense"><small>Расходы</small><strong id="finance-expense">—</strong></div><div class="fin-metric"><small>Итог операций</small><strong id="finance-net">—</strong></div></div>
+                    <p id="finance-transfer" class="hint"></p><p class="hint">Это итог записанного журнала, не проверенный остаток банковского счёта.</p>
+                </div></div>
+                <div class="card"><h3 class="card-title">Новая операция</h3><div class="card-body">
+                    <form id="finance-form" class="fin-form-grid">
+                        <label>Тип<select name="type" id="finance-type"><option value="expense">Расход</option><option value="income">Доход</option></select></label>
+                        <label>Сумма, ₸<input name="amount" id="finance-amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+                        <label>Категория<input name="category" id="finance-category" list="finance-category-list" maxlength="160" placeholder="Например, продукты" required><datalist id="finance-category-list"></datalist></label>
+                        <label>Дата<input name="date" id="finance-date" type="date" required></label><label>Время (необязательно)<input name="time" id="finance-time" type="time"></label>
+                        <label class="fin-wide">Что куплено / комментарий<textarea name="note" id="finance-note" maxlength="2000" rows="2"></textarea></label>
+                        <div class="btn-group fin-wide"><button type="submit" class="btn btn-primary" id="finance-submit">Добавить операцию</button><button type="button" class="btn" id="finance-cancel" hidden>Отмена</button></div>
+                    </form>
+                </div></div>
+                <div class="card"><h3 class="card-title">Расходы по категориям</h3><div class="card-body" id="finance-categories"></div></div>
+                <div class="card"><h3 class="card-title">Журнал <span id="finance-count" class="count"></span></h3><div class="card-body">
+                    <div class="fin-controls"><label>Фильтр<select id="finance-filter"><option value="all">Все операции</option><option value="income">Доходы</option><option value="expense">Расходы</option><option value="deleted">Удалённые</option></select></label><label>Поиск<input id="finance-query" type="search" placeholder="Категория, комментарий"></label></div><div id="finance-list"></div>
+                </div></div>
+                <div class="card"><h3 class="card-title">Перенос из My Money</h3><div class="card-body"><p class="hint">В My Money сохраните JSON-копию и выберите её здесь. Предварительный просмотр не изменяет данные; импорт добавляет только новые операции. Подписки и цели пока остаются в My Money.</p><label>Файл JSON<input type="file" id="finance-import-file" accept=".json,application/json"></label><p id="finance-import-info" class="fin-import-info" role="status"></p><div class="btn-group"><button type="button" class="btn btn-primary" id="finance-import-apply" disabled>Импортировать операции</button><button type="button" class="btn" id="finance-export">Экспорт журнала JSON</button></div></div></div>
             </section>
             <section id="day-summary" class="tab" data-tab="day-summary">
                 <header class="page-head">
@@ -1339,6 +1364,7 @@
                         <p class="hint" style="margin-bottom:16px"><b>Не для коммерческого использования:</b> приложение создано только для личных, некоммерческих целей — его нельзя продавать, сдавать в аренду или использовать в бизнесе. Логотип (папка «iLife ’09») — сторонняя картинка, права на неё принадлежат её владельцам; он используется здесь только в личных целях.</p>
 
                         <div id="changelog" class="changelog">
+                        <div class="cl-version"><h4>2.21.0 <span class="cl-tag">Финансы и дневник</span></h4><ul><li>Финансовый журнал, импорт операций My Money без замены исходных записей.</li><li>Полки и наблюдения настроения в дневнике; лента эмоций и ручное добавление наблюдений.</li></ul></div>
                         <div class="cl-version"><h4>2.20.0 <span class="cl-tag">Fluent Desktop и сюжеты</span></h4><ul><li>Единые значки, командная панель, светлая и тёмная темы.</li><li>Отдельное разрешение MCP для сюжетных блоков и связей, пакетное подтверждение, безопасная отмена добавлений.</li></ul></div>
                         <h4 class="cl-head"><i data-i="history"></i>Журнал изменений</h4>
                         <div class="cl-version"><h4>2.18.0 <span class="cl-tag">Интеграция ChatGPT</span></h4><ul><li>Защищённый MCP-сервер, отдельные разрешения и очередь карточек.</li><li>Дословные записи дневника и наблюдения настроения в течение дня.</li></ul></div>
@@ -2204,11 +2230,12 @@
             <button type="button" data-tab="day-people"><span class="pill"><i data-i="cake"></i></span><span>Даты</span></button>
             <button type="button" data-tab="day-summary"><span class="pill"><i data-i="today"></i></span><span>Итоги дня</span></button>
             <button type="button" data-tab="day-stats"><span class="pill"><i data-i="bar_chart"></i></span><span>Статистика</span></button>
+            <button type="button" data-tab="finance"><span class="pill"><i data-i="bar_chart"></i></span><span>Финансы</span></button>
         </nav>
         <nav class="mobile-nav diary-nav" aria-label="Дневник">
             <button type="button" class="nav-back" data-nav-back><span class="pill"><i data-i="arrow_back"></i></span><span>Назад</span></button>
             <button type="button" data-tab="diary"><span class="pill"><i data-i="edit_note"></i></span><span>Запись дня</span></button>
-            <button type="button" data-tab="diary-shelf"><span class="pill"><i data-i="shelf"></i></span><span>Полка</span></button>
+            <button type="button" data-tab="diary-shelf"><span class="pill"><i data-i="shelf"></i></span><span>Полки</span></button>
             <button type="button" data-tab="med-mood"><span class="pill"><i data-i="mood"></i></span><span>Настроение</span></button>
         </nav>
         <!-- Нижнее меню раздела «ДНД» с кнопкой «Назад» -->
@@ -2276,6 +2303,7 @@
     <script src="js/dayplan.js"></script>
     <script src="js/diary.js"></script>
     <script src="js/extra.js"></script>
+    <script src="js/finance.js"></script>
     <script src="js/today.js"></script>
     <script src="js/comics.js"></script>
     <script src="js/config.js"></script>
