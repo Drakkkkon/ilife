@@ -11,6 +11,7 @@ namespace ILifeLite
         [STAThread]
         private static void Main(string[] args)
         {
+            if(args.Contains("--self-test-updater")){try{Updater.SelfTest();Environment.ExitCode=0;}catch{Environment.ExitCode=1;}return;}
             bool first;
             using (var mutex = new Mutex(true, "kz.drakkkkon.ilifelite.single", out first))
             {

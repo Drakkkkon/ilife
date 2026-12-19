@@ -14,6 +14,7 @@ const SG_SECTIONS = [
     { id: 'ai', i: 'movie', t: 'Кино и рисунки', d: 'Базы фильмов, ИИ для раскадровки', cards: ['movies-cfg-card', 'sb-card'] },
     { id: 'look', i: 'palette', t: 'Оформление', d: 'Масштаб, темы, разделы меню', cards: ['zoom-card', 'look-card', 'menu-card'] },
     { id: 'data', i: 'backup', t: 'Данные и корзина', d: 'Копии, восстановление, удалённое', cards: ['data-card', 'trash-card'] },
+    { id: 'updates', i: 'download', t: 'Обновления', d: 'Версии, облако и ручной установщик', cards: ['update-center-card'] },
     { id: 'app', i: 'info', t: 'Приложение', d: 'Версия, журнал изменений, уведомления', cards: ['apk-card', 'about-card'] },
     { id: 'help', i: 'help', t: 'Сайты и инструкции', d: 'Где брать ключи и как всё настроить', cards: ['links-card'] }
 ];
@@ -72,6 +73,7 @@ function sgSet(id, opts) {
     $$('#sg-nav .sg-item').forEach(b => { const on = b.dataset.sgGo === id; b.classList.toggle('is-on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     const h1 = root.querySelector('.page-title'), s = sgSection(id);
     if (h1) { h1.textContent = (s && !wide) ? s.t : 'Настройки'; h1.classList.toggle('is-sub', !!(s && !wide)); }
+    if(id==='updates')updateCenterRefresh();
     if (!opts.keepScroll && !wide) window.scrollTo(0, 0);
 }
 
@@ -82,4 +84,26 @@ function sgTabOpened() { sgBuild(); sgSet(sgIsWide() ? LS.get('sgCur', 'account'
 function sgReveal(cardId) {
     if (!sgReady) sgBuild();
     const s = sgSectionOfCard(cardId); if (s && s.id !== sgCur) sgSet(s.id, { keepScroll: true });
+}
+
+// Windows bridge: no arbitrary executable paths or URLs are accepted from the website.
+let updateCenterReady=false;
+function updateCenterRefresh(){
+    const cur=$('#upd-current'), latest=$('#upd-latest'), status=$('#upd-status');
+    if(!cur||!latest||!status)return;
+    const native=!!window.__ILIFE_DESKTOP__&&!!window.chrome?.webview;
+    const supported=native&&typeof window.__ILIFE_DESKTOP_VERSION__==='string';
+    const post=m=>window.chrome.webview.postMessage(m);
+    cur.textContent=supported?window.__ILIFE_DESKTOP_VERSION__:native?'До 2.22.1':'Не установлена';
+    $('#upd-check').disabled=!supported;$('#upd-cloud').disabled=!native;$('#upd-manual').disabled=!supported;
+    if(!updateCenterReady){
+        updateCenterReady=true;
+        $('#upd-check').onclick=()=>post('update-status');$('#upd-cloud').onclick=()=>post('update');$('#upd-manual').onclick=()=>post('update-manual');
+        if(native)window.chrome.webview.addEventListener('message',e=>{
+            const v=e.data;if(!v||v.type!=='ilife-update-status')return;
+            cur.textContent=String(v.current||'—');latest.textContent=String(v.latest||'—');status.textContent=String(v.status||'');
+        });
+    }
+    if(supported){status.textContent='Проверка облака…';post('update-status');}
+    else status.textContent=native?'Для ручного обновления установите новую оболочку через облако или официальный установщик.':'Этот экран открыт в браузере. Веб-версия обновляется автоматически; установщик Windows доступен по ссылке.';
 }

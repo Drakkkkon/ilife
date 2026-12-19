@@ -22,6 +22,11 @@ jobs:
           node-version: '22'
       - name: Build Windows x64
         run: dotnet publish windows-lite/ILifeLite.csproj -c Release -o windows-lite/out
+      - name: Verify updater manifest and SHA-256 rejection
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "windows-lite/out/iLifeLite.exe" -ArgumentList "--self-test-updater" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Updater self-test failed" }
       - name: Install NSIS
         shell: pwsh
         run: choco install nsis --yes --no-progress
@@ -35,7 +40,7 @@ jobs:
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: iLife-Desktop-2.20.0-x64
+          name: iLife-Desktop-2.22.1-x64
           path: windows-lite/dist/*.exe
           if-no-files-found: error
   release:
@@ -47,7 +52,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: iLife-Desktop-2.20.0-x64
+          name: iLife-Desktop-2.22.1-x64
           path: release
       - name: Publish version and checksum
         env:
@@ -58,11 +63,11 @@ jobs:
           python3 - <<'PY'
           import hashlib,json,pathlib
           p=next(pathlib.Path('.').glob('*.exe'))
-          data={'version':'2.20.0','url':'https://github.com/Drakkkkon/ilife/releases/download/v2.20.0/'+p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'size':p.stat().st_size,'notes':'iLife Desktop: Fluent, tray, autostart, reconnect.'}
+          data={'version':'2.22.1','url':'https://github.com/Drakkkkon/ilife/releases/download/v2.22.1/'+p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'size':p.stat().st_size,'notes':'iLife Desktop: cloud and verified manual update center.'}
           pathlib.Path('update.json').write_text(json.dumps(data))
           PY
-          if gh release view v2.20.0 >/dev/null 2>&1; then
+          if gh release view v2.22.1 >/dev/null 2>&1; then
             echo "Release already exists; use a new version for new binaries."
             exit 1
           fi
-          gh release create v2.20.0 *.exe update.json --title 'iLife Desktop 2.20.0' --notes 'Windows x64. Existing WebView2 data profile retained.' --target "${GITHUB_SHA}"
+          gh release create v2.22.1 *.exe update.json --title 'iLife Desktop 2.22.1' --notes 'Windows x64. Update center with verified manual installer. Existing WebView2 data profile retained.' --target "${GITHUB_SHA}"

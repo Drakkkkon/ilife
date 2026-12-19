@@ -99,6 +99,17 @@ Section "Автозапуск вместе с Windows" SecAutoStart
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "iLifeDesktop" '"$INSTDIR\${EXE}" --background'
 SectionEnd
 
+Function .onInit
+  ; При обновлении сохраняем прежний выбор автозапуска.
+  ReadRegStr $0 HKCU "Software\kz.drakkkkon.ilifelite" "InstallDir"
+  ${If} $0 != ""
+    ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "iLifeDesktop"
+    ${If} $1 == ""
+      SectionSetFlags ${SecAutoStart} 0
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
 Section "Uninstall"
   nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq ${EXE}" /NH'
   Pop $0

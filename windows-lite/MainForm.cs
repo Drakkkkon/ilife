@@ -185,6 +185,7 @@ namespace ILifeLite
             // горячие клавиши (меню нет): F5 / Ctrl+R — обновить (это уже умеет WebView2), F11 — во весь экран, Ctrl+Shift+U — проверить обновление программы.
             // Клавиши ловит небольшой скрипт на странице iLife и передаёт программе.
             await core.AddScriptToExecuteOnDocumentCreatedAsync("if(location.origin==='https://drakkkkon.github.io'&&location.pathname.startsWith('/ilife/'))Object.defineProperty(window,'__ILIFE_DESKTOP__',{value:true});");
+            await core.AddScriptToExecuteOnDocumentCreatedAsync("if(location.origin==='https://drakkkkon.github.io'&&location.pathname.startsWith('/ilife/'))Object.defineProperty(window,'__ILIFE_DESKTOP_VERSION__',{value:'"+Updater.Current+"'});");
             await core.AddScriptToExecuteOnDocumentCreatedAsync("addEventListener('keydown',function(e){var k=(e.key||'').toLowerCase();if(e.key==='F11'){e.preventDefault();window.chrome.webview.postMessage('fullscreen')}else if(e.ctrlKey&&e.shiftKey&&k==='u'){e.preventDefault();window.chrome.webview.postMessage('update')}},true)");
             core.WebMessageReceived += (s, e) =>
             {
@@ -193,6 +194,12 @@ namespace ILifeLite
                 if (!IsHome(core.Source) || !IsHome(e.Source)) return;
                 if (m == "fullscreen") SetFullscreen(!fullscreen);
                 else if (m == "update") updater.Check(true);
+                else if (m == "update-manual") updater.Manual();
+                else if (m == "update-status") updater.Status((current, latest, status) => {
+                    if (!IsHome(core.Source)) return;
+                    var payload = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new { type="ilife-update-status", current, latest, status });
+                    try { core.PostWebMessageAsJson(payload); } catch { }
+                });
                 else if (m == "theme-dark" || m == "theme-light") { dark=m=="theme-dark"; ApplyNativeTheme(); }
             };
             core.Navigate(home);

@@ -13,3 +13,6 @@
 
 ## 2.20.0
 Windows 11 DWM dark caption, rounded corners and Mica (Acrylic on relay). Existing WebView2 profile retained.
+
+## 2.22.1
+Settings → Updates: installed/latest Windows version, cloud download and manual EXE selection. Manual installation requires the official current release manifest online; SHA-256 and size are checked before launch. Data directory is unchanged.
