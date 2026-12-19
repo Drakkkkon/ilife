@@ -98,7 +98,7 @@ function updateCenterRefresh(){
     $('#upd-check').disabled=!supported;$('#upd-cloud').disabled=!native;$('#upd-manual').disabled=!supported;
     if(!updateCenterReady){
         updateCenterReady=true;
-        $('#upd-check').onclick=()=>post('update-status');$('#upd-cloud').onclick=()=>post('update');$('#upd-manual').onclick=()=>post('update-manual');
+        $('#upd-backup').onclick=()=>backupData();$('#upd-check').onclick=()=>post('update-status');$('#upd-cloud').onclick=()=>post('update');$('#upd-manual').onclick=()=>post('update-manual');
         if(native)window.chrome.webview.addEventListener('message',e=>{
             const v=e.data;if(!v||v.type!=='ilife-update-status')return;
             cur.textContent=String(v.current||'—');latest.textContent=String(v.latest||'—');status.textContent=String(v.status||'');

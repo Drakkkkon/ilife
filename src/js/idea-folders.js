@@ -38,6 +38,58 @@ const ideaUi = Object.assign({ mode: 'date', view: 'large', auto: false }, LS.ge
 function ideaUiSave() { LS.set('ideas_ui', ideaUi); }
 let ideaPath = [];                                     // текущая папка: ['2026','11','06'] (дата) или ['книги'] (категория)
 let ideaAiBusy = false;
+// Project folders are independent of AI categories; missing project means Unfiled.
+let ideaProjectSelected = null;
+function ideaProjectClean(value) {
+    return typeof value === 'string' ? value.trim().slice(0,160) : '';
+}
+function ideaProjectUnion(...lists) {
+    const map = new Map();
+    for (const list of lists) if (Array.isArray(list)) for (const v of list) {
+        const n=ideaProjectClean(v); if(n&&!map.has(normText(n)))map.set(normText(n),n);
+    }
+    return [...map.values()];
+}
+function ideaProjectNames() { return ideaProjectUnion(LS.get('idea_projects',[]),ideas.map(i=>i.project)); }
+function ideaProjectsApply(list) { return LS.set('idea_projects',ideaProjectUnion(ideaProjectNames(),list)); }
+function ideaProjectMatch(i,p=ideaProjectSelected) { return p===null || normText(ideaProjectClean(i.project))===normText(p); }
+function ideaProjectOptions(selected='') {
+    return [''].concat(ideaProjectNames()).map(p=>'<option value="'+esc(p)+'"'+(normText(p)===normText(selected)?' selected':'')+'>'+esc(p||'Без папки')+'</option>').join('');
+}
+function ideaProjectRender() {
+    const root=$('#idea-project-bar'),sel=$('#idea-project'); if(!root||!sel)return;
+    const names=ideaProjectNames(), current=sel.value;
+    sel.innerHTML=ideaProjectOptions(current);
+    const folders=[null,...names,''];
+    root.innerHTML='<div class="idea-project-head"><b>Папки проектов</b><button type="button" class="btn btn-sm" data-project-new>'+ic('add')+'Новая папка</button></div><div class="idea-project-chips">'+folders.map((p,index)=>'<button type="button" class="btn'+(p===ideaProjectSelected?' is-on':'')+'" data-project-index="'+index+'" aria-pressed="'+(p===ideaProjectSelected)+'">'+(p?ic('folder'):'')+esc(p===null?'Все идеи':p||'Без папки')+' <small>'+ideas.filter(i=>ideaProjectMatch(i,p)).length+'</small></button>').join('')+'</div>';
+    root.__projects=folders;
+    $('#idea-project-title').textContent=ideaProjectSelected===null?'Заметки':ideaProjectSelected||'Без папки';
+}
+function ideaProjectSelect(p) {
+    ideaProjectSelected=p; ideaPath=[]; ideasShown=40; ideaUi.mode='all'; ideaUiSave();
+    setQuery(''); $('#idea-project').value=p||'';
+}
+function ideaProjectNew() {
+    openSheet({title:'Новая папка проекта',html:'<label for="project-folder-name">Название</label><input id="project-folder-name" maxlength="160" placeholder="Название проекта" autocomplete="off">',actions:[{label:'Отмена'},{label:'Создать',kind:'primary',onClick(api){
+        const name=ideaProjectClean($('#project-folder-name',api.el).value);
+        if(!name||['все идеи','без папки'].includes(normText(name))){toast('Введите название проекта');return false;}
+        const existing=ideaProjectNames().find(n=>normText(n)===normText(name));
+        if(!existing&&!ideaProjectsApply([name])){toast('Не удалось сохранить папку');return false;}
+        if(typeof cloudLocalChanged==='function')cloudLocalChanged();
+        ideaProjectSelect(existing||name);
+    }}]});
+}
+function ideaProjectMove(event) {
+    const sel=event.target.closest('[data-project-move]');if(!sel)return;
+    const idea=ideas.find(i=>i.id===sel.closest('.note')?.dataset.id);if(!idea)return;
+    const next=ideaProjectClean(sel.value), previous=idea.project, stamp=idea.updatedAt;
+    if(previous&&!ideaProjectsApply([previous])){toast('Не удалось сохранить папку');renderIdeas();return;}
+    if(next)idea.project=next;else delete idea.project;
+    idea.updatedAt=Date.now();
+    if(!saveIdeas()){if(previous===undefined)delete idea.project;else idea.project=previous;idea.updatedAt=stamp;toast('Не удалось переместить идею');}
+    IX.clear();renderIdeas();
+}
+
 
 function ideaCatNames() { return ideaCats.map(c => c.n); }
 function ideaCatsPublic() { return ideaCats.map(c => ({ n: c.n, h: c.h })); }   // для общего файла на Google Диске
@@ -262,7 +314,7 @@ function ideaDayLabel(key) {
 const ideaCap = s => s.charAt(0).toUpperCase() + s.slice(1);
 // Что показываем в текущей папке: { folders: [{key,name,sub,count,icon,snip}], notes: [..] | null, crumbs: [{label,path}] }
 function ideaScope() {
-    const path = ideaPath, sorted = ideas.slice().sort(ideaByNewest);
+    const path = ideaPath, sorted = ideas.filter(i=>ideaProjectMatch(i)).sort(ideaByNewest);
     const mode = ideaUi.mode;
     if (mode === 'date') {
         const crumbs = [{ label: 'По дате', path: [] }];
@@ -313,8 +365,8 @@ function ideaOpenCat(name) {
 function renderIdeaBrowser() {
     const bar = $('#if-bar'); if (!bar) return;
     const total = ideas.length, foldersEl = $('#ideas-folders'), crumbsEl = $('#if-crumbs'), list = $('#ideas-list');
-    bar.hidden = !total; crumbsEl.hidden = true; foldersEl.innerHTML = ''; foldersEl.className = '';
-    if (!total) { paintNotes(list, [], true); return; }
+    ideaProjectRender(); bar.hidden = false; crumbsEl.hidden = true; foldersEl.innerHTML = ''; foldersEl.className = '';
+    if (!total) { paintNotes(list, [], true); }
     const mode = ideaUi.mode;
     $$('#if-mode [data-m]').forEach(b => { const on = b.dataset.m === mode; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on); });
     $$('#if-view [data-v]').forEach(b => { const on = b.dataset.v === ideaUi.view; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on); });
@@ -322,7 +374,7 @@ function renderIdeaBrowser() {
     if (mode === 'all') {
         $('#if-view').hidden = true; acts.innerHTML = '';
         ideaPath = [];
-        paintNotes(list, ideas.slice().sort(ideaByNewest));
+        paintNotes(list, ideas.filter(i=>ideaProjectMatch(i)).sort(ideaByNewest), !total);
         return;
     }
     const sc = ideaScope();
@@ -356,6 +408,13 @@ function renderIdeaBrowser() {
 }
 function initIdeaFolders() {
     const bar = $('#if-bar'); if (!bar) return;
+    $('#idea-project-bar').addEventListener('click', e=>{
+        const btn=e.target.closest('button');if(!btn)return;
+        if(btn.hasAttribute('data-project-new'))ideaProjectNew();
+        else if(btn.hasAttribute('data-project-index'))ideaProjectSelect($('#idea-project-bar').__projects[Number(btn.dataset.projectIndex)]);
+    });
+    $('#ideas-list').addEventListener('change',ideaProjectMove);
+    $('#search-results').addEventListener('change',ideaProjectMove);
     $('#if-mode').addEventListener('click', e => {
         const b = e.target.closest('[data-m]'); if (!b || b.dataset.m === ideaUi.mode) return;
         ideaUi.mode = b.dataset.m; ideaUiSave(); ideaPath = []; ideasShown = 40; renderIdeaBrowser();

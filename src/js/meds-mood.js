@@ -59,7 +59,8 @@ function moodSet(date, patch) {
 function moodCellSize() {
     if (moodZoom) return moodZoom;
     const wrap = $('#mood-wrap'); const w = wrap ? wrap.clientWidth : 0;
-    return Math.max(MOOD_ZOOM_MIN, Math.min(48, Math.floor((w - 30 - 12 * 2) / 12) || 24));   // 30 — колонка с числами, 2 — зазор
+    const heightLimit = matchMedia("(min-width: 1000px)").matches ? Math.floor((window.innerHeight - 365) / 31) - 1 : 48;
+    return Math.max(MOOD_ZOOM_MIN, Math.min(heightLimit, 48, Math.floor((w - 30 - 12 * 2) / 12) || 24));   // 30 — колонка с числами, 2 — зазор
 }
 function moodDateTitle(date) { const p = almatyParts(keyToMs(date)); return p.d + ' ' + MONTHS_GEN[p.mo] + ' ' + p.y + ', ' + WEEKDAYS[p.wd]; }
 // тёмный или светлый значок поверх цвета клетки

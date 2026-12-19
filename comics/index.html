@@ -466,6 +466,14 @@ html[data-embed="ilife"] .brand::before{content:'Комиксы';font:600 22px/1
 html[data-embed="ilife"] .head h2{font:500 36px/1.05 var(--f-body);text-transform:none;letter-spacing:-.5px}
 html[data-embed="ilife"] .dots{display:none}
 html[data-embed="ilife"] #vbar{border-top-color:transparent;background:var(--surface)}
+
+/* iLife desktop: keep the default cover gallery compact; other views and explicit
+   1/3/4-column selections keep their existing layout. */
+@media(min-width:850px){
+ html[data-embed="ilife"] .grid.v-covers.cols2{grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:16px}
+ html[data-embed="ilife"] .grid.v-covers.cols2 .card{max-width:195px;display:block}
+ html[data-embed="ilife"] .grid.v-covers.cols2 .cover{border-radius:7px;box-shadow:none}
+}
 </style>
 
 <div id="app">

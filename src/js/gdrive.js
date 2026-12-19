@@ -331,7 +331,7 @@ function gApplyKeys(k) {
     return changed;
 }
 
-function gScalars() { return { author: authorName(), theme: settings.theme, font: settings.font, cats: typeof ideaCatsPublic === 'function' ? ideaCatsPublic() : undefined }; }   // cats — категории «Идей» (1.6.0)
+function gScalars() { return { author: authorName(), theme: settings.theme, font: settings.font, ideaProjects: typeof ideaProjectNames==='function'?ideaProjectNames():undefined, cats: typeof ideaCatsPublic === 'function' ? ideaCatsPublic() : undefined }; }   // cats — категории «Идей» (1.6.0)
 function gScalarsJson() { return JSON.stringify(gScalars()); }
 function gItemJson(item) { const rest = Object.assign({}, item); delete rest.updatedAt; return JSON.stringify(rest); }
 function gAsList(v) { return Array.isArray(v) ? v.filter(i => i && i.id) : (v && typeof v === 'object' ? Object.values(v).filter(i => i && i.id) : []); }
@@ -425,6 +425,7 @@ function gMerge(local, remote) {
     const remoteNewer = (Number(r.scalarsAt) || 0) > (Number(local.scalarsAt) || 0);
     const src = remoteNewer && r.scalars && typeof r.scalars === 'object' ? r.scalars : local.scalars;
     out.scalars = Object.assign({}, local.scalars, src);
+    if(typeof ideaProjectUnion==='function')out.scalars.ideaProjects=ideaProjectUnion(local.scalars?.ideaProjects,r.scalars?.ideaProjects);
     out.scalarsAt = Math.max(Number(local.scalarsAt) || 0, Number(r.scalarsAt) || 0);
     out.deleted = deleted;
     // ключи: если на этом устройстве синхронизация ключей выключена, чужие ключи просто переносим в файл как есть
@@ -468,6 +469,7 @@ async function gApply(merged) {
         if (sc.author && sc.author !== settings.author) settings.author = String(sc.author).slice(0, 30);
         if (sc.theme && sc.theme !== settings.theme && PALETTES.some(p => p.id === sc.theme)) applyTheme(sc.theme);
         if (sc.font && sc.font !== settings.font && FONTS.some(f => f.id === sc.font)) applyFont(sc.font);
+        if(Array.isArray(sc.ideaProjects)&&typeof ideaProjectsApply==='function')ideaProjectsApply(sc.ideaProjects);
         if (Array.isArray(sc.cats) && typeof ideaCatsApply === 'function') ideaCatsApply(sc.cats);
         LS.set('settings', settings); LS.set('ideas', ideas); LS.set('todos', todos); LS.set('prices', prices); LS.set('movies', movies); LS.set('gallery', gallery); LS.set('videos', videos); LS.set('songs', songs); LS.set('scripts', scripts); LS.set('dnd_games', dndGames); LS.set('musicfav', musicFavs); LS.set('meds', meds); LS.set('dayplan', dayplan); LS.set('diary', diary); LS.set('chat', chatLog); LS.set('extra', extra); trashSave();
         // ключи: берём с Диска только если синхронизация ключей включена (иначе метки времени остаются своими)

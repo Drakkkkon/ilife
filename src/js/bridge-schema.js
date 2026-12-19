@@ -15,7 +15,7 @@
         shopping_add: ['shopping', {name:'short', qty:'?short', store:'?short'}],
         movie_add: ['movies', {title:'short', year:'?year', type:'?media'}],
         movie_update: ['movies', {id:'id', status:'status', note:'?long', rating:'?rating'}],
-        idea_add: ['ideas', {text:'long'}],
+        idea_add: ['ideas', {text:'long',project:'?short'}],
         habit_add: ['habits', {name:'short'}],
         habit_mark: ['habits', {id:'id', date:'date'}],
         person_add: ['people', {name:'short', date:'date', type:'person', note:'?long'}],

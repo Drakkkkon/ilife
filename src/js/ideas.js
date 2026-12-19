@@ -66,7 +66,7 @@ function ideaIndex(idea) {
     let ix = IX.get(key);
     if (ix) return ix;
     const cats = typeof ideaCatsOf === 'function' ? ideaCatsOf(idea).map(normText) : [];   // поиск находит и по названию категории
-    const parts = [idea.text, idea.author, (idea.files || []).map(f => f.name).join(' '), idea.track ? [idea.track.title, idea.track.artist, idea.track.album].join(' ') : '', cats.join(' ')];
+    const parts = [idea.text, idea.author, (idea.files || []).map(f => f.name).join(' '), idea.track ? [idea.track.title, idea.track.artist, idea.track.album].join(' ') : '', cats.join(' '), idea.project || ''];
     const ev = idea.eventDate && !isNaN(keyToMs(idea.eventDate)) ? dateStrings(keyToMs(idea.eventDate)).map(normText) : [];
     ix = { text: normText(parts.join(' \n ')), tags: idea.tags || [], cats, dates: dateStrings(idea.createdAt).map(normText).concat(ev) };   // dates[0] — всегда день создания
     IX.set(key, ix);
@@ -103,7 +103,7 @@ function queryTokens(q) {
 }
 function filteredIdeas() {
     // новые сверху по дате создания: так старые посты из Telegram встают на своё место, а не в начало списка
-    const sorted = ideas.slice().sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+    const sorted = ideas.filter(i=>typeof ideaProjectMatch!=='function'||ideaProjectMatch(i)).sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
     const tokens = queryTokens(ideaQuery);
     if (!tokens.length) return sorted;
     return sorted.filter(i => { const ix = ideaIndex(i); return tokens.every(t => matchToken(ix, t)); });
@@ -188,6 +188,7 @@ async function saveIdea() {
         }
         const now = Date.now();
         const idea = { id: uid('i'), text, tags: draftTags(), createdAt: now, updatedAt: now, author: authorName(), files: draft.files.map(attachmentMeta), track };
+        const project=typeof ideaProjectClean==='function'?ideaProjectClean($('#idea-project')?.value):''; if(project)idea.project=project;
         draft.files.forEach(f => { if (f._url) URL.revokeObjectURL(f._url); });
         ideas.unshift(idea);
         if (!saveIdeas()) { ideas.shift(); throw new Error('storage'); }
@@ -212,6 +213,7 @@ function noteHtml(idea) {
     if (extra.length) h += '<div class="chips">' + extra.map(t => '<button type="button" class="chip tag" data-tag="' + esc(t) + '">#' + esc(t) + '</button>').join('') + '</div>';
     const cats = typeof ideaCatsOf === 'function' ? ideaCatsOf(idea) : [];
     if (cats.length) h += '<div class="chips note-cats">' + cats.map(c => '<button type="button" class="chip cat" data-cat="' + esc(c) + '" title="Открыть папку «' + esc(c) + '»">' + ic('folder') + esc(c) + '</button>').join('') + '</div>';
+    if(typeof ideaProjectOptions==='function') h+='<label class="idea-project-move">Папка проекта<select data-project-move aria-label="Переместить в папку проекта">'+ideaProjectOptions(idea.project||'')+'</select></label>';
     if (imgs.length) {
         const shown = imgs.slice(0, 6);
         const cls = imgs.length === 1 ? 'is-single' : imgs.length >= 5 ? 'is-multi3' : '';

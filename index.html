@@ -42,6 +42,7 @@
     <script src="js/theme.js"></script>
     <link rel="stylesheet" href="css/fluent.css">
     <link rel="stylesheet" href="css/desktop-next.css">
+    <link rel="stylesheet" href="css/dashboard.css">
     <link rel="stylesheet" href="css/finance.css">
     <link rel="stylesheet" href="css/unified-nav.css">
 </head>
@@ -208,6 +209,7 @@
                     <h3 class="card-title"><span class="ico"><i data-i="lightbulb"></i></span><span class="ttl">Новая идея</span>
                         <button type="button" class="icon-btn card-toggle" aria-label="Свернуть или развернуть блок"><i data-i="expand_less"></i></button></h3>
                     <div class="card-body">
+                        <label class="idea-project-label" for="idea-project">Папка проекта</label><select id="idea-project" aria-label="Папка проекта"></select>
                         <textarea id="idea-text" rows="4" placeholder="Что у вас на уме? Хештеги пишите прямо в тексте: #идея #работа" aria-label="Текст идеи"></textarea>
                         <button type="button" class="btn btn-primary idea-save-wide" id="idea-save" disabled><i data-i="check"></i>Сохранить</button>
                         <div class="tag-row chips" id="draft-tags"></div>
@@ -290,7 +292,8 @@
 
                 <!-- Папки: по дате (год → месяц → день) и по категориям (js/idea-folders.js) либо лентой, как раньше -->
                 <div id="ideas-browser">
-                    <div class="list-head"><h2>Заметки</h2><span class="count" id="ideas-count"></span></div>
+                    <div class="idea-project-bar" id="idea-project-bar" aria-label="Папки проектов"></div>
+                    <div class="list-head"><h2 id="idea-project-title">Заметки</h2><span class="count" id="ideas-count"></span></div>
                     <div class="if-bar" id="if-bar" hidden>
                         <div class="seg" id="if-mode" role="group" aria-label="Как показывать заметки">
                             <button type="button" data-m="date" title="Папки: год → месяц → день"><i data-i="calendar_month"></i><span>По дате</span></button>
@@ -1309,11 +1312,11 @@
                 <div class="card" id="update-center-card">
                     <h3 class="card-title"><span class="ico"><i data-i="system_update"></i></span><span class="ttl">Обновления iLife Desktop</span></h3>
                     <div class="card-body">
-                        <div class="wk-tiles"><div><small>Версия веб-приложения</small><b class="app-ver">2.22.1</b></div><div><small>Установленная версия Windows</small><b id="upd-current">—</b></div><div><small>Последняя версия Windows</small><b id="upd-latest">—</b></div></div>
+                        <div class="wk-tiles"><div><small>Версия веб-приложения</small><b class="app-ver">2.23.0</b></div><div><small>Установленная версия Windows</small><b id="upd-current">—</b></div><div><small>Последняя версия Windows</small><b id="upd-latest">—</b></div></div>
                         <p id="upd-status" class="hint" role="status">Проверка доступности...</p>
                         <div class="btn-group"><button type="button" class="btn" id="upd-check">Проверить версию</button><button type="button" class="btn btn-primary" id="upd-cloud">Обновить из облака</button><button type="button" class="btn" id="upd-manual">Выбрать файл EXE</button></div>
-                        <p class="hint">Обновление Windows выполняется поверх установленной программы. Файл проверяется по размеру и SHA-256 официального релиза; запуск установщика требует подтверждения. Для ручной проверки нужен интернет.</p>
-                        <div class="btn-group"><a class="btn" href="https://github.com/Drakkkkon/ilife/releases/latest" target="_blank" rel="noopener">Скачать официальный установщик</a></div>
+                        <p class="hint">Обновление Windows выполняется поверх установленной программы. Файл проверяется по размеру и SHA-256 официального релиза; запуск установщика требует подтверждения. Для ручной проверки нужен интернет. Перед установкой рекомендуется сохранить копию записей; для полной копии, включая локальные медиа, закройте iLife и скопируйте папку %LOCALAPPDATA%\iLife Lite.</p>
+                        <div class="btn-group"><button type="button" class="btn" id="upd-backup">Сохранить резервную копию</button><a class="btn" href="https://github.com/Drakkkkon/ilife/releases/latest" target="_blank" rel="noopener">Скачать официальный установщик</a></div>
                     </div>
                 </div>
                 <div class="card" id="apk-card" hidden>
@@ -1382,6 +1385,7 @@
                         <p class="hint" style="margin-bottom:16px"><b>Не для коммерческого использования:</b> приложение создано только для личных, некоммерческих целей — его нельзя продавать, сдавать в аренду или использовать в бизнесе. Логотип (папка «iLife ’09») — сторонняя картинка, права на неё принадлежат её владельцам; он используется здесь только в личных целях.</p>
 
                         <div id="changelog" class="changelog">
+                        <div class="cl-version"><h4>2.23.0 <span class="cl-tag">Компактные панели</span></h4><ul><li>Папки проектов идей: создание, перенос, поиск и синхронизация.</li><li>Компактные рабочие пространства для широких экранов: кино, финансы, календарь, дневники, здоровье, проекты, заметки и настройки.</li><li>На телефоне сохраняется привычная компоновка. Данные, профили и облачные коллекции не меняются.</li></ul></div>
                         <div class="cl-version"><h4>2.22.1 <span class="cl-tag">Центр обновлений</span></h4><ul><li>Отдельные настройки облачного и ручного обновления оболочки Windows с проверкой файла.</li></ul></div>
                         <div class="cl-version"><h4>2.22.0 <span class="cl-tag">Единое пространство</span></h4><ul><li>Семь разделов, общая навигация и быстрый ввод, настраиваемые карточки главной страницы.</li><li>Календарь с дополнительными событиями, проектная карта с привязкой дел, отдельный учёт работы и финансовые связи с покупками.</li><li>Сохранены старые адреса, данные и настройки синхронизации.</li></ul></div>
                         <div class="cl-version"><h4>2.21.0 <span class="cl-tag">Финансы и дневник</span></h4><ul><li>Финансовый журнал, импорт операций My Money без замены исходных записей.</li><li>Полки и наблюдения настроения в дневнике; лента эмоций и ручное добавление наблюдений.</li></ul></div>
@@ -2345,6 +2349,7 @@
     <script src="js/day-summary.js"></script>
     <script src="js/drawer.js"></script>
     <script src="js/unified-nav.js"></script>
+    <script src="js/dashboard.js"></script>
     <script src="js/app.js"></script>
 <script src="js/desktop-next.js"></script>
 </body>

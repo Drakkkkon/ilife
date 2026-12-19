@@ -159,6 +159,7 @@ async function bootstrap() {
     initBridge();
     initDaySummary();
     unInit();
+    if(typeof initLifeDashboard==='function')initLifeDashboard();
     let start = (location.hash || '').replace('#', '');
     if (!TABS.includes(start)) start = settings.lastTab;
     if (spReturn) { await spotifyHandleRedirect(); start = 'settings'; renderSpotifyCard(); }

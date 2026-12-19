@@ -23,3 +23,13 @@ test('OAuth PKCE, MCP calls, encrypted queue, permissions, replay and revoke',as
  const mcp=async(name,args)=>{const r=await req('/mcp','POST',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}},{Authorization:'Bearer '+token,Accept:'application/json, text/event-stream','MCP-Protocol-Version':'2025-03-26'});assert.equal(r.status,200);const result=(await r.json()).result;assert.ok(result);return {...JSON.parse(result.content[0].text),isError:result.isError};};
  assert.equal((await mcp('diary_append',{request_id:'test12345',date:'2026-12-19',text:'PRIVATE_TEXT'})).isError,true);assert.equal((await d('settings',{enabled:true,grants:{diary:{read:true,write:true}}})).status,200);assert.equal((await d('publish',{records:{diary:[{id:'entry',date:'2026-12-19',text:'PRIVATE_TEXT'}]}})).status,200);assert.equal((await mcp('read_entries',{section:'diary'})).records[0].text,'PRIVATE_TEXT');assert.equal((await mcp('read_entries',{section:'meds'})).isError,true);const args={request_id:'test12345',date:'2026-12-19',text:'PRIVATE_TEXT'};const q=await mcp('diary_append',args);assert.equal(q.status,'pending');assert.equal((await mcp('diary_append',args)).id,q.id);assert.equal((await mcp('diary_append',{...args,text:'changed'})).isError,true);const claim=await (await d('claim',{id:q.id})).json();assert.equal((await d('claim',{id:q.id})).status,409);assert.equal((await d('settle',{id:q.id,claim:'wrong',status:'applied'})).status,409);assert.equal((await d('settle',{id:q.id,claim:claim.claim,status:'applied'})).status,200);assert.equal((await mcp('queue_status',{id:q.id})).status,'applied');assert.ok(!fs.readFileSync(file,'utf8').includes('PRIVATE_TEXT'));assert.equal(new Store(file,key).state.queue[q.id].status,'applied');assert.equal((await d('settings',{enabled:false,grants:{}})).status,200);assert.equal((await req('/mcp','POST',{}, {Authorization:'Bearer '+token})).status,401);assert.deepEqual(store.state.projection,{});
 });
+
+test('project ideas keep old records and respect idea permission',()=>{
+ const s={ideas:[{id:'old',text:'Existing',createdAt:now}]};
+ const data=schema.validate('idea_add',{text:'New note',project:'Demo project'});
+ const result=apply(s,'idea_add',data,'mcp_project001');
+ assert.deepEqual(result.ideas.find(i=>i.id==='old'),s.ideas[0]);
+ assert.equal(result.ideas.find(i=>i.text==='New note').project,'Demo project');
+ assert.equal(adapter.projection(result,{ideas:{read:true}}).ideas.find(i=>i.text==='New note').project,'Demo project');
+ assert.equal(adapter.projection(result,{}).ideas,undefined);
+});

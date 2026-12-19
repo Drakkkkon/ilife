@@ -28,7 +28,7 @@
         case 'shopping_add':use('todos');if(!exists())a.push({...base,type:'buy',name:d.name,qty:d.qty||'',price:null,currency:'KZT',store:d.store||'',done:false,addedAt:now});break;
         case 'movie_add':{use('movies');if(exists())break;const old=a.find(m=>norm(m.title)===norm(d.title)&&(m.type||'movie')===(d.type||'movie')&&(!m.year||!d.year||m.year===d.year));if(old){touch(old);break;}a.unshift({...base,title:d.title,origTitle:'',status:'queue',type:d.type||'movie',year:d.year||null,tmdbId:null,posterPath:'',overview:'',ratings:{},myRating:null,note:'',src:'chatgpt',addedAt:now});break;}
         case 'movie_update':{use('movies');if(exists())break;const e=edit(d.id);e.status=d.status;if(d.status==='watching')e.startedAt=now;if(d.status==='watched')e.watchedAt=now;if(d.note!==undefined)e.note=d.note;if(d.rating!==undefined)e.myRating=d.rating;touch(e);break;}
-        case 'idea_add':use('ideas');if(!exists())a.unshift({...base,text:d.text,tags:[...new Set((d.text.match(/#[\p{L}\p{N}_]+/gu)||[]).map(x=>x.slice(1).toLowerCase()))],files:[],track:null});break;
+        case 'idea_add':use('ideas');if(!exists())a.unshift({...base,text:d.text,...(d.project?{project:d.project.trim()}:{}),tags:[...new Set((d.text.match(/#[\p{L}\p{N}_]+/gu)||[]).map(x=>x.slice(1).toLowerCase()))],files:[],track:null});break;
         case 'habit_add':use('extra');if(!exists())a.push({...base,kind:'habit',name:d.name});break;
         case 'habit_mark':{use('extra');if(exists())break;edit(d.id,'habit');if(d.date>day(now))throw Error('Дата в будущем');const mid='hm'+d.id+'_'+d.date;const old=a.find(x=>x.id===mid);if(old)touch(old);else a.push({...base,id:mid,kind:'mark',habit:d.id,date:d.date});break;}
         case 'person_add':use('extra');if(!exists())a.push({...base,kind:'person',name:d.name,date:d.date,type:d.type,noYear:false,remind:7,gifts:d.note||''});break;
@@ -70,7 +70,7 @@
         add('tasks',f('dayplan',['kind','text','date','from','to','mode','times','done','note'],r=>r.kind==='task'));
         add('shopping',f('todos',['name','qty','store','done','price'],r=>r.type==='buy'));
         add('movies',list(s,'movies').map(r=>({...pick(r,['id','title','year','type','status','note','updatedAt']),rating:r.myRating,createdAt:r.addedAt})));
-        add('ideas',f('ideas',['text','date']));add('habits',list(s,'extra').filter(r=>['habit','mark'].includes(r.kind)).map(r=>({...pick(r,['id','kind','name','date','createdAt']),...(r.habit?{source:r.habit}:{})})));
+        add('ideas',f('ideas',['text','date','project']));add('habits',list(s,'extra').filter(r=>['habit','mark'].includes(r.kind)).map(r=>({...pick(r,['id','kind','name','date','createdAt']),...(r.habit?{source:r.habit}:{})})));
         add('people',list(s,'extra').filter(r=>r.kind==='person').map(r=>({...pick(r,['id','kind','name','date','type','createdAt']),note:r.gifts||''})));
         add('work',f('dayplan',['kind','name','date','qty','price','per','unit','note'],r=>['rate','log'].includes(r.kind)));
         add('scripts',list(s,'scripts').map(r=>({...pick(r,['id','title','status','createdAt','updatedAt']),text:r.notes||r.logline||''})));

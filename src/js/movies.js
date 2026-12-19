@@ -231,7 +231,7 @@ function mvCardHtml(m) {
         '<div class="mv-mine"><button type="button" class="btn mv-rate' + (m.myRating ? ' is-set' : '') + '" data-mv="rate">' + ic(m.myRating ? 'star' : 'star_border') + (m.myRating ? 'Моя оценка: ' + m.myRating + '/10' : 'Моя оценка') + '</button>' +
         '<span class="grow"></span>' +
         '<button type="button" class="icon-btn" data-mv="refresh" aria-label="Обновить данные и оценки"' + (busy ? ' disabled' : '') + '>' + ic('refresh') + '</button>' +
-        '<button type="button" class="icon-btn is-danger" data-mv="del" aria-label="Удалить">' + ic('delete') + '</button></div>' +
+        '<button type="button" class="icon-btn is-danger" data-mv="del" aria-label="Удалить">' + ic('delete') + '</button><button type="button" class="icon-btn dash-more" data-mv="menu" aria-label="Действия с фильмом" title="Все действия">' + ic('more_vert') + '</button></div>' +
         '<div class="mv-acts">' + acts.map(a => '<button type="button" class="' + a[3] + '" data-mv="' + a[0] + '">' + ic(a[2]) + a[1] + '</button>').join('') + '</div>' +
         '</article>';
 }
