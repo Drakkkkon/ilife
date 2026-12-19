@@ -30,6 +30,6 @@ test('project ideas keep old records and respect idea permission',()=>{
  const result=apply(s,'idea_add',data,'mcp_project001');
  assert.deepEqual(result.ideas.find(i=>i.id==='old'),s.ideas[0]);
  assert.equal(result.ideas.find(i=>i.text==='New note').project,'Demo project');
- assert.equal(adapter.projection(result,{ideas:{read:true}}).ideas.find(i=>i.text==='New note').project,'Demo project');
+ assert.equal(adapter.projection(result,{ideas:{read:true}}).ideas.find(i=>i.text==='New note').category,'Demo project');
  assert.equal(adapter.projection(result,{}).ideas,undefined);
 });

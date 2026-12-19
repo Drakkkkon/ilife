@@ -70,7 +70,7 @@
         add('tasks',f('dayplan',['kind','text','date','from','to','mode','times','done','note'],r=>r.kind==='task'));
         add('shopping',f('todos',['name','qty','store','done','price'],r=>r.type==='buy'));
         add('movies',list(s,'movies').map(r=>({...pick(r,['id','title','year','type','status','note','updatedAt']),rating:r.myRating,createdAt:r.addedAt})));
-        add('ideas',f('ideas',['text','date','project']));add('habits',list(s,'extra').filter(r=>['habit','mark'].includes(r.kind)).map(r=>({...pick(r,['id','kind','name','date','createdAt']),...(r.habit?{source:r.habit}:{})})));
+        add('ideas',list(s,'ideas').map(r=>({...pick(r,['id','createdAt','updatedAt','text','date']),...(typeof r.project==='string'&&r.project.trim()?{category:r.project}:{})})));add('habits',list(s,'extra').filter(r=>['habit','mark'].includes(r.kind)).map(r=>({...pick(r,['id','kind','name','date','createdAt']),...(r.habit?{source:r.habit}:{})})));
         add('people',list(s,'extra').filter(r=>r.kind==='person').map(r=>({...pick(r,['id','kind','name','date','type','createdAt']),note:r.gifts||''})));
         add('work',f('dayplan',['kind','name','date','qty','price','per','unit','note'],r=>['rate','log'].includes(r.kind)));
         add('scripts',list(s,'scripts').map(r=>({...pick(r,['id','title','status','createdAt','updatedAt']),text:r.notes||r.logline||''})));
