@@ -1,0 +1,68 @@
+name: iLife Windows Desktop
+on:
+  push:
+    branches: [windows-desktop, main]
+    paths:
+      - 'windows-lite/**'
+      - '.github/workflows/windows-desktop.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build Windows x64
+        run: dotnet publish windows-lite/ILifeLite.csproj -c Release -o windows-lite/out
+      - name: Install NSIS
+        shell: pwsh
+        run: choco install nsis --yes --no-progress
+      - name: Create Setup wizard
+        shell: pwsh
+        run: |
+          $env:NSISDIR = "${env:ProgramFiles(x86)}\NSIS"
+          node windows-lite/make-installer.cjs windows-lite/out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-FileHash windows-lite/dist/*.exe -Algorithm SHA256
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: iLife-Desktop-2.19.0-x64
+          path: windows-lite/dist/*.exe
+          if-no-files-found: error
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: iLife-Desktop-2.19.0-x64
+          path: release
+      - name: Publish version and checksum
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd release
+          python3 - <<'PY'
+          import hashlib,json,pathlib
+          p=next(pathlib.Path('.').glob('*.exe'))
+          data={'version':'2.19.0','url':'https://github.com/Drakkkkon/ilife/releases/download/v2.19.0/'+p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'size':p.stat().st_size,'notes':'iLife Desktop: Fluent, tray, autostart, reconnect.'}
+          pathlib.Path('update.json').write_text(json.dumps(data))
+          PY
+          if gh release view v2.19.0 >/dev/null 2>&1; then
+            echo "Release already exists; use a new version for new binaries."
+            exit 1
+          fi
+          gh release create v2.19.0 *.exe update.json --title 'iLife Desktop 2.19.0' --notes 'Windows x64. Existing WebView2 data profile retained.' --target "${GITHUB_SHA}"

@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 
 namespace ILifeLite
@@ -21,10 +22,46 @@ namespace ILifeLite
         private bool fullscreen;
         private Rectangle beforeFullscreen;
         private readonly Updater updater;
+        private NotifyIcon tray;
+        private bool exiting, launchingInBackground;
+        private Form relayForm;
+        private WebView2 relay;
+        private CoreWebView2Environment environment;
+        private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        private const string RunName = "iLifeDesktop";
 
-        public MainForm(string homeUrl, EventWaitHandle wake)
+        private bool AutoStartEnabled()
         {
-            home = homeUrl;
+            using (var key = Registry.CurrentUser.OpenSubKey(RunKey)) return key?.GetValue(RunName) != null;
+        }
+        private void SetAutoStart(bool enable)
+        {
+            using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
+            {
+                if (enable) key.SetValue(RunName, "\"" + Application.ExecutablePath + "\" --background");
+                else key.DeleteValue(RunName, false);
+            }
+        }
+        private void Quit() { exiting = true; Close(); }
+        private void InitTray()
+        {
+            var menu = new ContextMenuStrip();
+            menu.Items.Add("Открыть iLife", null, (s,e) => Bring());
+            menu.Items.Add("Итоги дня", null, (s,e) => { Bring(); if(web.CoreWebView2!=null) web.CoreWebView2.Navigate(home+"#day-summary"); });
+            menu.Items.Add("Подключение ChatGPT", null, (s,e) => { Bring(); if(relayForm!=null && !relayForm.IsDisposed){relayForm.Show();relayForm.Activate();}else if(web.CoreWebView2!=null)web.CoreWebView2.Navigate(home+"#settings"); });
+            var start = new ToolStripMenuItem("Запускать с Windows") { Checked = AutoStartEnabled(), CheckOnClick = true };
+            start.Click += (s,e) => { try { SetAutoStart(start.Checked); }catch(Exception ex){start.Checked=AutoStartEnabled();MessageBox.Show(ex.Message,"iLife");} };
+            menu.Items.Add(start);
+            menu.Items.Add("Проверить обновления", null, (s,e) => updater.Check(true));
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Выйти", null, (s,e) => Quit());
+            tray = new NotifyIcon { Icon = Icon, Text = "iLife Desktop", Visible = true, ContextMenuStrip = menu };
+            tray.DoubleClick += (s,e) => Bring();
+        }
+
+        public MainForm(string homeUrl, EventWaitHandle wake, EventWaitHandle shutdown, bool background)
+        {
+            home = homeUrl; launchingInBackground = background;
             homeOrigin = new Uri(home).GetLeftPart(UriPartial.Authority);
             Text = "iLife";
             BackColor = Color.FromArgb(13, 14, 20);
@@ -36,19 +73,23 @@ namespace ILifeLite
             web.Dock = DockStyle.Fill;
             web.DefaultBackgroundColor = Color.FromArgb(13, 14, 20);
             Controls.Add(web);
-            updater = new Updater(this, dataDir);
+            updater = new Updater(this, dataDir, Quit);
+            InitTray();
 
             // вторая попытка запуска — показать это окно
-            var t = new Thread(() => { while (true) { wake.WaitOne(); BeginInvoke((Action)Bring); } }) { IsBackground = true };
+            var t = new Thread(() => { while (true) { var n = WaitHandle.WaitAny(new WaitHandle[] { wake, shutdown }); try { BeginInvoke(n==0 ? (Action)Bring : (Action)Quit); }catch(InvalidOperationException){return;} } }) { IsBackground = true };
             t.Start();
 
             Load += async (s, e) => await StartWeb();
-            FormClosing += (s, e) => SaveWindow();
+            Shown += (s,e) => { if(launchingInBackground) { Hide(); ShowInTaskbar=false; } };
+            FormClosing += (s, e) => { SaveWindow(); if (!exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); ShowInTaskbar = false; } };
+            FormClosed += (s,e) => { if(relayForm!=null&&!relayForm.IsDisposed)relayForm.Dispose(); tray.Visible=false; tray.Dispose(); };
             Resize += (s, e) => { if (WindowState != FormWindowState.Minimized) lastState = WindowState; };
         }
 
         private void Bring()
         {
+            ShowInTaskbar = true; Show();
             if (WindowState == FormWindowState.Minimized) WindowState = lastState == FormWindowState.Maximized ? FormWindowState.Maximized : FormWindowState.Normal;
             Activate();
         }
@@ -58,15 +99,15 @@ namespace ILifeLite
             try
             {
                 Directory.CreateDirectory(dataDir);
-                var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(dataDir, "WebView2"));
-                await web.EnsureCoreWebView2Async(env);
+                environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(dataDir, "WebView2"));
+                await web.EnsureCoreWebView2Async(environment);
             }
             catch (Exception ex)
             {
                 // нет WebView2 Runtime (в Windows 10 до 2021 года бывает): предложить поставить
                 var r = MessageBox.Show(this, "Для iLife нужен компонент Microsoft Edge WebView2. Он бесплатный и ставится за минуту.\n\nОткрыть страницу загрузки?\n\n(" + ex.Message + ")", "iLife", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                 if (r == DialogResult.Yes) Process.Start(new ProcessStartInfo("https://developer.microsoft.com/microsoft-edge/webview2/#download") { UseShellExecute = true });
-                Close();
+                Quit();
                 return;
             }
             var core = web.CoreWebView2;
@@ -76,8 +117,30 @@ namespace ILifeLite
             core.Settings.IsZoomControlEnabled = true;
             core.DocumentTitleChanged += (s, e) => { var tt = core.DocumentTitle; Text = string.IsNullOrEmpty(tt) ? "iLife" : tt; };
             // чужие адреса — в обычный браузер; вход Google — в окне программы (оно вернёт ответ странице)
-            core.NewWindowRequested += (s, e) =>
+            core.NewWindowRequested += async (s, e) =>
             {
+                if (IsHome(core.Source) && IsRelay(e.Uri))
+                {
+                    var deferral = e.GetDeferral();
+                    try
+                    {
+                        if(relayForm!=null && !relayForm.IsDisposed)relayForm.Dispose();
+                        relayForm = new Form { Text="iLife — подключение ChatGPT", Size=new Size(650,720), StartPosition=FormStartPosition.CenterScreen };
+                        relay = new WebView2 { Dock=DockStyle.Fill };
+                        relayForm.Controls.Add(relay);
+                        relayForm.FormClosing += (sender, args) => { if (!exiting && args.CloseReason == CloseReason.UserClosing){args.Cancel=true;relayForm.Hide();} };
+                        await relay.EnsureCoreWebView2Async(environment);
+                        relay.CoreWebView2.Settings.AreDevToolsEnabled=false;
+                        relay.CoreWebView2.WindowCloseRequested += (sender,args)=>{if(relayForm!=null)relayForm.Dispose();};
+                        relay.CoreWebView2.PermissionRequested += (sender,args)=>args.State=CoreWebView2PermissionState.Deny;
+                        e.NewWindow=relay.CoreWebView2;
+                        e.Handled=true;
+                        if(Visible)relayForm.Show(this);else relayForm.Show();
+                    }
+                    catch { e.Handled=true; if(relayForm!=null)relayForm.Dispose(); }
+                    finally { deferral.Complete(); }
+                    return;
+                }
                 if (IsGoogleAuth(e.Uri)) return;
                 e.Handled = true;
                 OpenExternal(e.Uri);
@@ -104,12 +167,13 @@ namespace ILifeLite
             };
             // горячие клавиши (меню нет): F5 / Ctrl+R — обновить (это уже умеет WebView2), F11 — во весь экран, Ctrl+Shift+U — проверить обновление программы.
             // Клавиши ловит небольшой скрипт на странице iLife и передаёт программе.
+            await core.AddScriptToExecuteOnDocumentCreatedAsync("if(location.origin==='https://drakkkkon.github.io'&&location.pathname.startsWith('/ilife/'))Object.defineProperty(window,'__ILIFE_DESKTOP__',{value:true});");
             await core.AddScriptToExecuteOnDocumentCreatedAsync("addEventListener('keydown',function(e){var k=(e.key||'').toLowerCase();if(e.key==='F11'){e.preventDefault();window.chrome.webview.postMessage('fullscreen')}else if(e.ctrlKey&&e.shiftKey&&k==='u'){e.preventDefault();window.chrome.webview.postMessage('update')}},true)");
             core.WebMessageReceived += (s, e) =>
             {
                 string m;
                 try { m = e.TryGetWebMessageAsString(); } catch { return; }
-                if (!IsHome(core.Source)) return;
+                if (!IsHome(core.Source) || !IsHome(e.Source)) return;
                 if (m == "fullscreen") SetFullscreen(!fullscreen);
                 else if (m == "update") updater.Check(true);
             };
@@ -119,9 +183,13 @@ namespace ILifeLite
 
         private bool IsHome(string uri)
         {
-            try { return new Uri(uri).GetLeftPart(UriPartial.Authority).Equals(homeOrigin, StringComparison.OrdinalIgnoreCase); } catch { return false; }
+            try { var u=new Uri(uri); return u.GetLeftPart(UriPartial.Authority).Equals(homeOrigin, StringComparison.OrdinalIgnoreCase) && u.AbsolutePath.StartsWith("/ilife/",StringComparison.Ordinal); } catch { return false; }
         }
 
+        private static bool IsRelay(string uri)
+        {
+            try { var u=new Uri(uri);return u.Scheme=="https" && u.Host.EndsWith(".chatgpt.site",StringComparison.OrdinalIgnoreCase) && u.AbsolutePath=="/" && string.IsNullOrEmpty(u.UserInfo); }catch{return false;}
+        }
         private static bool IsGoogleAuth(string uri)
         {
             try { var h = new Uri(uri).Host; return h == "accounts.google.com" || (h.StartsWith("accounts.", StringComparison.Ordinal) && h.EndsWith(".google.com", StringComparison.Ordinal)); } catch { return false; }

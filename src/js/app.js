@@ -39,7 +39,7 @@ window.addEventListener('load', () => setTimeout(() => { if (hashTab) { syncHash
 function showTab(id) {
     if (!TABS.includes(id)) id = 'messages';
     $$('.tab').forEach(t => t.classList.toggle('is-active', t.id === id));
-    $$('[data-tab]').forEach(b => { if (b.tagName === 'BUTTON') { const on = b.dataset.tab === id; b.classList.toggle('active', on); b.setAttribute('aria-current', on ? 'page' : 'false'); } });
+    $$('[data-tab]').forEach(b => { if (b.tagName === 'BUTTON') { const on = b.dataset.tab === id; b.classList.toggle('active', on); b.setAttribute('aria-current', on ? 'page' : 'false'); if(on&&b.closest('.fluent-nav details'))b.closest('details').open=true; } });
     $('#fab').classList.toggle('is-hidden', id === 'today' || id === 'messages' || id === 'settings' || id === 'sovsek' || id === 'scripts' || id === 'music' || id.startsWith('dnd-') || id.startsWith('med-') || id.startsWith('diary') || id === 'comics' || id.startsWith('day-'));
     if (typeof dndNavSync === 'function') dndNavSync(id);   // меню: главное или меню «ДНД» с кнопкой «Назад»
     if (typeof medNavSync === 'function') medNavSync(id);   // …или меню «Лекарства»

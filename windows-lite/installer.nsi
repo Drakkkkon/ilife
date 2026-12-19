@@ -1,7 +1,7 @@
 ; =====================================================================================================
 ; iLife Lite для Windows — мастер установки (NSIS). Собирается скриптом make-installer.cjs: папка программы (dotnet publish) → iLife_Lite_Setup_vX.Y.Z.exe.
 ; Устанавливает для текущего пользователя (права администратора не нужны), по желанию в другую папку.
-; Данные iLife лежат в папке пользователя (%APPDATA%\iLife) и при удалении программы остаются.
+; Данные iLife лежат в %LOCALAPPDATA%\iLife Lite и при удалении программы остаются.
 ; =====================================================================================================
 Unicode true
 !ifndef VERSION
@@ -10,12 +10,15 @@ Unicode true
 !ifndef SRC
   !define SRC "stage"
 !endif
-!define APPNAME "iLife Lite"
+!define APPNAME "iLife Desktop"
 !define EXE "iLifeLite.exe"
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\kz.drakkkkon.ilifelite"
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
+!include "StrFunc.nsh"
+${StrStr}
+${UnStrStr}
 
 Name "${APPNAME} ${VERSION}"
 OutFile "${OUT}"
@@ -24,36 +27,44 @@ InstallDirRegKey HKCU "Software\kz.drakkkkon.ilifelite" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 SetCompressorDictSize 64
-BrandingText "iLife Lite ${VERSION}"
+BrandingText "iLife Desktop ${VERSION}"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey /LANG=1049 "ProductName" "iLife Lite"
-VIAddVersionKey /LANG=1049 "FileDescription" "Установка iLife Lite"
+VIAddVersionKey /LANG=1049 "FileDescription" "Установка iLife Desktop"
 VIAddVersionKey /LANG=1049 "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=1049 "LegalCopyright" "Личное некоммерческое приложение"
 
 !define MUI_ICON "build\icon.ico"
 !define MUI_UNICON "build\icon.ico"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "Установка iLife Lite ${VERSION}"
+!define MUI_WELCOMEPAGE_TITLE "Установка iLife Desktop ${VERSION}"
 !define MUI_WELCOMEPAGE_TEXT "Мастер установит лёгкую версию iLife на этот компьютер: она занимает всего несколько мегабайт и использует Microsoft Edge WebView2, который уже есть в Windows 10 и 11.$\r$\n$\r$\nСам iLife открывается из интернета и обновляется сам.$\r$\n$\r$\nНажмите «Далее»."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
-!define MUI_FINISHPAGE_RUN_TEXT "Запустить iLife Lite"
-!define MUI_FINISHPAGE_TITLE "iLife Lite установлен"
+!define MUI_FINISHPAGE_RUN_TEXT "Запустить iLife Desktop"
+!define MUI_FINISHPAGE_TITLE "iLife Desktop установлен"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Russian"
 
-Section "iLife Lite" SecMain
+Section "iLife Desktop" SecMain
   SectionIn RO
   ; закрыть запущенный iLife, иначе файлы не заменятся
-  nsExec::Exec 'taskkill /F /IM ${EXE}'
+  ; Old iLife Lite does not implement --shutdown; never launch it from setup.
+  Sleep 1500
+  nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq ${EXE}" /NH'
   Pop $0
-  Sleep 400
+  Pop $1
+  ${StrStr} $2 $1 "${EXE}"
+  ${If} $2 != ""
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Сначала закройте iLife. В Desktop выберите Выход в системном трее, затем снова запустите мастер."
+    Abort
+  ${EndIf}
   SetOutPath "$INSTDIR"
   File /r "${SRC}\*.*"
   File "build\icon.ico"
@@ -84,13 +95,30 @@ Section "iLife Lite" SecMain
   ${EndIf}
 SectionEnd
 
+Section "Автозапуск вместе с Windows" SecAutoStart
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "iLifeDesktop" '"$INSTDIR\${EXE}" --background'
+SectionEnd
+
 Section "Uninstall"
-  nsExec::Exec 'taskkill /F /IM ${EXE}'
+  nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq ${EXE}" /NH'
   Pop $0
-  Sleep 400
+  Pop $1
+  ${UnStrStr} $2 $1 "${EXE}"
+  ${If} $2 != ""
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Выйдите из iLife через системный трей и повторите удаление."
+    Abort
+  ${EndIf}
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "iLifeDesktop"
   Delete "$DESKTOP\${APPNAME}.lnk"
   RMDir /r "$SMPROGRAMS\${APPNAME}"
-  RMDir /r "$INSTDIR"
+  Delete "$INSTDIR\iLifeLite.exe"
+  Delete "$INSTDIR\iLifeLite.exe.config"
+  Delete "$INSTDIR\Microsoft.Web.WebView2.Core.dll"
+  Delete "$INSTDIR\Microsoft.Web.WebView2.WinForms.dll"
+  Delete "$INSTDIR\WebView2Loader.dll"
+  Delete "$INSTDIR\icon.ico"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR"
   DeleteRegKey HKCU "${REGKEY}"
   DeleteRegKey HKCU "Software\kz.drakkkkon.ilifelite"
 SectionEnd

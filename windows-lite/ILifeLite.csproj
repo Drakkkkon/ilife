@@ -9,9 +9,9 @@
     <Nullable>disable</Nullable>
     <AssemblyName>iLifeLite</AssemblyName>
     <RootNamespace>ILifeLite</RootNamespace>
-    <Version>2.16.0</Version>
-    <FileVersion>2.16.0.0</FileVersion>
-    <Product>iLife Lite</Product>
+    <Version>2.19.0</Version>
+    <FileVersion>2.19.0.0</FileVersion>
+    <Product>iLife Desktop</Product>
     <Company>Drakkkkon</Company>
     <Copyright>Личное некоммерческое приложение</Copyright>
     <ApplicationIcon>build\icon.ico</ApplicationIcon>
@@ -22,7 +22,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Windows.Forms" />

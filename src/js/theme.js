@@ -35,6 +35,16 @@ const PALETTES = [
       surface: '#191114', surfaceLowest: '#150b0f', surfaceContainer: '#251e20', surfaceHigh: '#30282b', surfaceHighest: '#3b3336',
       onSurface: '#eae0e3', onSurfaceVariant: '#d4c2c8', outline: '#9d8c92', outlineVariant: '#524348', income: '#80d485', expense: '#ffb4a9',
       tertiary: '#ffb597', tertiaryContainer: '#773215', onTertiaryContainer: '#ffdbcd' },
+    { id: 'fluent-light', name: 'Fluent — светлая', v: 'fluent-light', dark: false, skin: 'fluent', font: 'system',
+      primary: '#1769aa', onPrimary: '#ffffff', primaryContainer: '#e2effb', secondaryContainer: '#e2edf8',
+      surface: '#f2f5f8', surfaceLowest: '#ffffff', surfaceContainer: '#ffffff', surfaceHigh: '#eef2f6', surfaceHighest: '#e6ebf1',
+      onSurface: '#202732', onSurfaceVariant: '#5c6877', outline: '#8290a1', outlineVariant: '#dce2e8', income: '#21734c', expense: '#b2484a',
+      tertiary: '#5e6a87', tertiaryContainer:'#e8edf5', onTertiaryContainer:'#33425f' },
+    { id: 'fluent-dark', name: 'Fluent — тёмная', v: 'fluent-dark', dark: true, skin: 'fluent', font: 'system',
+      primary: '#7fb9f1', onPrimary: '#102c46', primaryContainer: '#213b52', secondaryContainer: '#243848',
+      surface: '#1b2027', surfaceLowest: '#20262e', surfaceContainer: '#262c35', surfaceHigh: '#303842', surfaceHighest: '#3b4653',
+      onSurface: '#edf2f8', onSurfaceVariant: '#acb7c4', outline: '#718091', outlineVariant: '#3b4653', income: '#75caa0', expense: '#f09b9b',
+      tertiary: '#9fb5d1', tertiaryContainer:'#344458', onTertiaryContainer:'#e6eef8' },
     // «Проектор» (2.15.0): тёмная, стеклянные панели, коралловый акцент, шрифт Onest (css/projector.css, html[data-skin="projector"])
     { id: 'projector', name: 'Проектор', v: 'projector', dark: true, skin: 'projector', font: 'onest',
       primary: '#ff8a5b', onPrimary: '#1a0e0a', primaryContainer: '#4a2a20', secondaryContainer: '#2a2c3d',
@@ -130,6 +140,11 @@ if (!settings.v215) {
     LS.set('settings', settings);
 }
 // Применяется до отрисовки страницы, чтобы не было мигания
+// Desktop opt-in: keep other platforms and user theme preferences intact.
+if(window.__ILIFE_DESKTOP__ && !LS.get('desktop_fluent_initialized',false)){
+    settings.theme=matchMedia('(prefers-color-scheme: dark)').matches?'fluent-dark':'fluent-light';
+    settings.font='system';LS.set('settings',settings);LS.set('desktop_fluent_initialized',true);
+}
 applyTheme(settings.theme);
 applyFont(settings.font);
 applyScale();
