@@ -88,7 +88,7 @@ function renderMedMood() {
     grid.innerHTML = html;
     const z = $('#mood-zoom'); z.value = String(size);
     $('#mood-fit').classList.toggle('is-on', !moodZoom);
-    renderMoodStats(byDate);
+    renderMoodStats(byDate); if (typeof ilBridgeMoodChart === 'function') ilBridgeMoodChart();
 }
 function renderMoodStats(byDate) {
     const host = $('#mood-stats'); if (!host) return;

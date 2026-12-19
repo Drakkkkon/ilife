@@ -17,3 +17,8 @@ windows-lite/bin/
 windows-lite/obj/
 windows-lite/dist/
 windows-lite/out/
+
+# Личные ключи и данные MCP
+server/.env
+server/private/
+*.enc
