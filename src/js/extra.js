@@ -346,6 +346,7 @@ function renderLockCard() {
 function lkRelock() {
     if (!lkCfg() || !lkOpen) return;
     lkOpen = false;
+    if (settings.lastTab==='day-summary' && typeof renderDaySummary==='function') renderDaySummary();
     if (LK_TABS[settings.lastTab]) {
         sheetStack.slice().reverse().forEach(s => s.close());
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));   // закрыть просмотр фото

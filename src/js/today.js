@@ -284,5 +284,6 @@ function homeAfterData() {
     trashDrop(trash.filter(t => Date.now() - t.at > TRASH_TTL));
     const tab = settings.lastTab;
     if (tab === 'today') renderToday();
+    if (tab === 'day-summary' && typeof renderDaySummary==='function') renderDaySummary();
     if (tab === 'settings') renderTrashCard();
 }

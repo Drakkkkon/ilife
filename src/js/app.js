@@ -4,13 +4,13 @@
 // служебный воркер (работа без сети).
 // =====================================================================================================
 
-const TABS = ['today', 'messages', 'ideas', 'todo', 'movies', 'music', 'scripts', 'sovsek', 'settings', 'diary', 'diary-shelf', 'comics', 'day-plan', 'day-cal', 'day-habits', 'day-people', 'day-stats', 'dnd-games', 'dnd-builder', 'dnd-chars', 'dnd-visual', 'dnd-plot', 'dnd-settings', 'med-rx', 'med-orders', 'med-schedule', 'med-mood'];   // с 2.0.0 — страницы раздела «ДНД» (js/dnd.js), с 2.2.0 — раздела «Лекарства» (js/meds.js)
+const TABS = ['today', 'messages', 'ideas', 'todo', 'movies', 'music', 'scripts', 'sovsek', 'settings', 'diary', 'diary-shelf', 'comics', 'day-plan', 'day-cal', 'day-habits', 'day-people', 'day-stats', 'day-summary', 'dnd-games', 'dnd-builder', 'dnd-chars', 'dnd-visual', 'dnd-plot', 'dnd-settings', 'med-rx', 'med-orders', 'med-schedule', 'med-mood'];   // с 2.0.0 — страницы раздела «ДНД» (js/dnd.js), с 2.2.0 — раздела «Лекарства» (js/meds.js)
 // Меню с 2.7.0: главное — «Заметки», «Медиа», «Дневник», «ДНД», «Лекарства», «Настройки». Каждый раздел (кроме «Настроек»)
 // открывает своё меню с кнопкой «Назад»; «Назад» возвращает главное меню, а открытая страница остаётся (html[data-nav]).
 const NAV_GROUPS = {
     notes: ['ideas', 'todo'],
     media: ['movies', 'music', 'scripts', 'sovsek'],
-    day: ['day-plan', 'day-cal', 'day-habits', 'day-people', 'day-stats'],   // с 2.10.0: «Мой день» — дела, стоимость работы, календарь (js/dayplan.js)
+    day: ['day-plan', 'day-cal', 'day-habits', 'day-people', 'day-summary', 'day-stats'],   // с 2.10.0: «Мой день» — дела, стоимость работы, календарь (js/dayplan.js)
     diary: ['diary', 'diary-shelf', 'med-mood'],
     comics: ['comics'],   // с 2.9.0: страницы раздела переключает меню iLife внутри встроенной программы (js/comics.js)
     dnd: ['dnd-games', 'dnd-builder', 'dnd-chars', 'dnd-visual', 'dnd-plot', 'dnd-settings'],
@@ -48,6 +48,7 @@ function showTab(id) {
     if (document.readyState === 'complete') syncHash(id); else hashTab = id;   // пока страница грузится, адрес не трогаем: иначе Chrome «прокручивает к якорю» #id и сдвигает верх страницы
     window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
     if (id === 'today') renderToday();
+    if (id === 'day-summary') dsOpened();
     if (id === 'settings') { sgTabOpened(); renderTrashCard(); renderStorageInfo(); renderSpotifyCard(); renderYoutubeCard(); renderTelegramCard(); renderGoogleCard(); renderMoviesCard(); if (googleClientId() && !gisReady()) loadGis(); }
     if (id === 'messages') chatTabOpened(); else if (typeof chatBadge === 'function') chatBadge();
     if (id === 'ideas') renderTelegramBlock();
@@ -152,6 +153,7 @@ async function bootstrap() {
     initAccount();   // 2.8.0: общий аккаунт для всех моих сайтов
     initNative();
     initBridge();
+    initDaySummary();
     let start = (location.hash || '').replace('#', '');
     if (!TABS.includes(start)) start = settings.lastTab;
     if (spReturn) { await spotifyHandleRedirect(); start = 'settings'; renderSpotifyCard(); }
