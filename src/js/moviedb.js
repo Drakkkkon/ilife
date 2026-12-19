@@ -71,7 +71,8 @@ async function mvFetch(url, opts, ms) {
     return body;
 }
 async function mvFetchBlob(url) {
-    try { const r = await fetch(url, { mode: 'cors' }); if (!r.ok) return null; const b = await r.blob(); return /^image\//.test(b.type) ? b : null; } catch (e) { return null; }
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 10000);
+    try { const r = await fetch(url, { mode: 'cors', signal:ctrl.signal, referrerPolicy:'no-referrer' }); if (!r.ok) return null; const b = await r.blob(); return /^image\//.test(b.type) && b.size > 0 && b.size <= 12*1024*1024 ? b : null; } catch (e) { return null; } finally { clearTimeout(timer); }
 }
 async function mvPool(items, n, fn) {   // выполняет fn для каждого элемента, не больше n одновременно
     const out = new Array(items.length); let next = 0;
@@ -141,7 +142,7 @@ async function omdbRatings(imdbId) {
     if (!key) throw mvErr('nokey', 'ключ OMDb не введён');
     const j = await mvFetch(OMDB_API + '?apikey=' + encodeURIComponent(key) + '&i=' + encodeURIComponent(imdbId));
     if (!j || j.Response === 'False') throw mvErr('omdb', (j && j.Error) || 'нет данных');
-    const out = { imdb: mvNum(j.imdbRating), rt: null, mc: mvNum(j.Metascore) };
+    const out = { imdb: mvNum(j.imdbRating), rt: null, mc: mvNum(j.Metascore), posterUrl: mvPosterUrl(j.Poster) };
     (j.Ratings || []).forEach(r => {
         const v = parseInt(String(r.Value || ''), 10);
         if (/Rotten/i.test(r.Source || '') && v > 0) out.rt = v;
@@ -151,7 +152,7 @@ async function omdbRatings(imdbId) {
 }
 
 // ---------- ПоискКино: оценка Кинопоиска ----------
-function kpPickRating(doc) { const r = doc && doc.rating; return r ? { kp: mvNum(r.kp), kpImdb: mvNum(r.imdb), kpId: doc.id || null } : null; }
+function kpPickRating(doc) { const r = doc && doc.rating; return r ? { kp: mvNum(r.kp), kpImdb: mvNum(r.imdb), kpId: doc.id || null, posterUrl: mvPosterUrl(doc.poster && (doc.poster.url || doc.poster.previewUrl)) } : null; }
 async function kpRatings(m) {
     const key = mvKey('kp');
     if (!key) throw mvErr('nokey', 'ключ ПоискКино не введён');
@@ -327,16 +328,69 @@ function mvApplyDetails(m, d) {
     m.tmdbId = d.tmdbId || m.tmdbId;
     m.ratings = Object.assign({}, m.ratings || {}, d.tmdb != null ? { tmdb: d.tmdb } : {});
 }
-async function mvStorePoster(m, posterPath) {
-    const url = TMDB_IMG + 'w342' + posterPath;
-    const blob = await mvFetchBlob(url);
-    if (blob) {
-        const old = m.coverId, id = uid('c');
-        await BlobDB.put({ id, blob, name: 'poster.jpg', type: blob.type, size: blob.size });
-        m.coverId = id; m.posterUrl = '';
-        if (old) await BlobDB.del(old);
-    } else if (!m.coverId) m.posterUrl = url;   // скачать не вышло — пока показываем по адресу (нужен интернет)
-    m.posterPath = posterPath;
+// Always retain a remote source, even if a local image is available.
+function mvPosterUrl(value) {
+    try { const u=new URL(String(value||'').replace(/^http:/i,'https:')); return u.protocol==='https:' && !u.username && !u.password ? u.href : ''; } catch(e) { return ''; }
+}
+function mvPosterUrls(m) {
+    const path=typeof m.posterPath==='string'&&/^\/[a-z0-9_.-]+$/i.test(m.posterPath)?TMDB_IMG+'w342'+m.posterPath:'';
+    return [...new Set([mvPosterUrl(m.posterUrl),mvPosterUrl(path)].filter(Boolean))];
+}
+async function mvCachePoster(m,url) {
+    const blob=await mvFetchBlob(url);
+    if(!blob)return false;
+    try {
+        const bmp=await decodeImage(blob); if(bmp.close)bmp.close();
+        const id=uid('c'); await BlobDB.put({id,blob,name:'poster.jpg',type:blob.type,size:blob.size});
+        // Retain the original attachment until synchronization has safely processed the replacement.
+        m.coverId=id; m.posterUrl=url; return true;
+    } catch(e) { return false; }
+}
+async function mvStorePoster(m,posterPath) {
+    m.posterPath=posterPath;
+    const url=mvPosterUrls({posterPath})[0]; if(!url)return;
+    const previous=m.posterUrl;
+    if(!await mvCachePoster(m,url))m.posterUrl=previous||url;
+}
+function mvPosterLoads(url) {
+    return new Promise(resolve=>{const im=new Image(), timer=setTimeout(()=>finish(false),8000);
+        function finish(ok){clearTimeout(timer);im.onload=im.onerror=null;resolve(ok);}
+        im.referrerPolicy='no-referrer'; im.onload=()=>finish(im.naturalWidth>0);im.onerror=()=>finish(false);im.src=url;});
+}
+// Only poster metadata is changed by this routine. Exact IDs or title/year/type matches.
+async function mvRecoverPoster(m) {
+    const urls=mvPosterUrls(m);
+    const seen=new Set();
+    const tryUrl=async raw=>{
+        const url=mvPosterUrl(raw);if(!url||seen.has(url))return false;seen.add(url);
+        if(await mvCachePoster(m,url))return true;
+        if(await mvPosterLoads(url)){m.posterUrl=url;return true;}
+        return false;
+    };
+    for(const u of urls)if(await tryUrl(u))return true;
+    if(mvHasTmdb())try{
+        let id=m.tmdbId,type=m.type==='tv'?'tv':'movie';
+        if(!id&&m.imdbId){const f=await tmdbFindByImdb(m.imdbId);if(f&&f.type===type)id=f.tmdbId;}
+        if(!id){const q=m.origTitle||m.title;const hits=(await tmdbSearch(q)).filter(h=>h.type===type&&(!m.year||h.year===m.year));const best=mvPickBest(q,hits,m.year,{min:.88});if(best)id=best.hit.tmdbId;}
+        if(id){const d=await tmdbDetails(type,id);const u=mvPosterUrls({posterPath:d.posterPath})[0];if(await tryUrl(u)){m.posterPath=d.posterPath;return true;}}
+    }catch(e){}
+    if(mvKey('omdb')&&m.imdbId)try{if(await tryUrl((await omdbRatings(m.imdbId)).posterUrl))return true;}catch(e){}
+    if(mvKey('kp'))try{
+        if(m.kpId){const doc=await mvFetch(KP_API+'/v1.5/movie/'+encodeURIComponent(m.kpId),{headers:{'X-API-KEY':mvKey('kp'),accept:'application/json'}});if(await tryUrl(doc?.poster?.url||doc?.poster?.previewUrl))return true;}
+        else if(typeof mvsSearchKp==='function'){const q=m.origTitle||m.title;for(const h of (await mvsSearchKp(q)).filter(h=>m.imdbId&&h.imdbId===m.imdbId||h.type===m.type&&m.year&&h.year===m.year&&Math.max(mvSim(q,h.title),mvSim(q,h.origTitle))>=.95))if(await tryUrl(h.posterUrl))return true;}
+    }catch(e){}
+    // IMDb and TVMaze offer alternate poster hosts, independently of TMDB.
+    if(typeof mvsSearchImdb==='function')try{
+        const q=m.origTitle||m.title;
+        const hits=await mvsSearchImdb(q);
+        const eligible=hits.filter(h=>m.imdbId&&h.imdbId===m.imdbId||h.type===m.type&&m.year&&h.year===m.year&&Math.max(mvSim(q,h.title),mvSim(q,h.origTitle))>=.95);
+        for(const h of eligible)if(await tryUrl(h.posterUrl))return true;
+    }catch(e){}
+    if(m.type==='tv'&&typeof mvsSearchTvmaze==='function')try{
+        const q=m.origTitle||m.title;const hits=await mvsSearchTvmaze(q);
+        for(const h of hits.filter(h=>m.imdbId&&h.imdbId===m.imdbId||m.year&&h.year===m.year&&mvSim(q,h.title)>=.95))if(await tryUrl(h.posterUrl))return true;
+    }catch(e){}
+    return false;
 }
 // Подтягивает недостающее: поиск в TMDB (если ещё не привязан), описание, режиссёров, актёров, оценки, обложку.
 // Возвращает список замечаний (какой источник не ответил) — запись при этом всё равно остаётся рабочей.
@@ -355,19 +409,19 @@ async function mvEnrich(m, o) {
     if (m.tmdbId && mvHasTmdb()) {
         try {
             const d = await tmdbDetails(m.type === 'tv' ? 'tv' : 'movie', m.tmdbId);
-            mvApplyDetails(m, d);
-            if (d.posterPath && (d.posterPath !== m.posterPath || (!m.coverId && !m.posterUrl) || o.forcePoster)) { try { await mvStorePoster(m, d.posterPath); } catch (e) { warn.push('обложка не сохранена: ' + e.message); } }
+            const oldPath=m.posterPath; mvApplyDetails(m, d);
+            const local=m.coverId && await BlobDB.get(m.coverId);
+            if (d.posterPath && (d.posterPath !== oldPath || !local?.blob || o.forcePoster)) { try { await mvStorePoster(m, d.posterPath); } catch (e) { warn.push('обложка не сохранена: ' + e.message); } }
         } catch (e) { warn.push('TMDB: ' + e.message); }
     }
     const jobs = [];
-    if (mvKey('omdb') && m.imdbId) jobs.push(omdbRatings(m.imdbId).then(r => { const p = {}; ['imdb', 'rt', 'mc'].forEach(k => { if (r[k] > 0) p[k] = r[k]; }); m.ratings = Object.assign({}, m.ratings, p); }, e => { warn.push('OMDb: ' + e.message); }));
-    if (mvKey('kp') && (m.title || m.imdbId)) jobs.push(kpRatings(m).then(r => { if (r) { m.kpId = r.kpId || m.kpId; if (r.kp > 0) m.ratings = Object.assign({}, m.ratings, { kp: r.kp }); if (!(m.ratings.imdb > 0) && r.kpImdb) m.ratings.imdb = r.kpImdb; } }, e => { warn.push('Кинопоиск: ' + e.message); }));
+    if (mvKey('omdb') && m.imdbId) jobs.push(omdbRatings(m.imdbId).then(r => { const p = {}; ['imdb', 'rt', 'mc'].forEach(k => { if (r[k] > 0) p[k] = r[k]; }); m.ratings = Object.assign({}, m.ratings, p); if(!m.posterUrl&&r.posterUrl)m.posterUrl=r.posterUrl; }, e => { warn.push('OMDb: ' + e.message); }));
+    if (mvKey('kp') && (m.title || m.imdbId)) jobs.push(kpRatings(m).then(r => { if (r) { if(!m.posterUrl&&r.posterUrl)m.posterUrl=r.posterUrl; m.kpId = r.kpId || m.kpId; if (r.kp > 0) m.ratings = Object.assign({}, m.ratings, { kp: r.kp }); if (!(m.ratings.imdb > 0) && r.kpImdb) m.ratings.imdb = r.kpImdb; } }, e => { warn.push('Кинопоиск: ' + e.message); }));
     await Promise.all(jobs);
-    // обложка с другой площадки (не TMDB): по возможности сохраняем саму картинку, иначе остаётся ссылка (нужен интернет)
-    if (!m.coverId && m.posterUrl && /^https?:/i.test(m.posterUrl)) {
-        const blob = await mvFetchBlob(m.posterUrl);
-        if (blob) { const id = uid('c'); try { await BlobDB.put({ id, blob, name: 'poster.jpg', type: blob.type, size: blob.size }); m.coverId = id; m.posterUrl = ''; } catch (e) { /* остаётся ссылка */ } }
-    }
+    // A cached blob may be missing on another device; retain a usable remote URL.
+    const local=m.coverId && await BlobDB.get(m.coverId);
+    if(!local?.blob){for(const u of mvPosterUrls(m)){if(await mvCachePoster(m,u))break;}}
+    if(!m.posterUrl)m.posterUrl=mvPosterUrls(m)[0]||'';
     Object.keys(m.ratings || {}).forEach(k => { if (!(m.ratings[k] > 0)) delete m.ratings[k]; });
     m.ratingsAt = Date.now();
     return warn;

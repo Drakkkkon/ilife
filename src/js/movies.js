@@ -83,7 +83,7 @@ async function mvAddMovie(spec, status, o) {
         posterPath: spec.posterPath || '', overview: spec.overview || '', ratings: {}, myRating: null, note: '', src: o.src || 'search', addedAt: now, updatedAt: now };
     if (spec.imdbId) m.imdbId = spec.imdbId;                       // фильм выбран на другой площадке (Кинопоиск, IMDb, TVMaze): запоминаем её номера и обложку
     if (spec.kpId) m.kpId = spec.kpId;
-    if (spec.posterUrl && (!spec.tmdbId || !mvHasTmdb())) m.posterUrl = spec.posterUrl;
+    if (spec.posterUrl) m.posterUrl = mvPosterUrl(spec.posterUrl);
     if (spec.genres && spec.genres.length) m.genres = spec.genres.slice(0, 4);
     if (spec.ratings) Object.keys(spec.ratings).forEach(k => { if (spec.ratings[k] > 0) m.ratings[k] = spec.ratings[k]; });
     if (spec.tmdb) m.ratings.tmdb = spec.tmdb;
@@ -186,10 +186,8 @@ function mvWhen(m) {
     return 'Добавлено ' + fmtDate(m.addedAt);
 }
 function mvPosterHtml(m) {
-    const ph = '<span class="ph">' + ic(m.type === 'tv' ? 'tv' : 'movie') + '</span>';
-    if (m.coverId) return ph + '<img alt="" loading="lazy" data-blob="' + esc(m.coverId) + '">';
-    if (m.posterUrl) return ph + '<img alt="" loading="lazy" referrerpolicy="no-referrer" src="' + esc(m.posterUrl) + '">';
-    return ph;
+    const ph='<span class="ph">'+ic(m.type==='tv'?'tv':'movie')+'</span>';
+    return ph+'<img alt="" loading="lazy" referrerpolicy="no-referrer" data-mv-poster="'+esc(m.id)+'" style="display:none">';
 }
 function mvRatesHtml(m, full) {
     const r = m.ratings || {}, t = [];
@@ -246,10 +244,39 @@ function mvSorted(list, key) {
     return a;
 }
 function mvHydrate(root) {
-    root.querySelectorAll('img[data-blob]').forEach(async im => {
-        const u = await BlobDB.url(im.dataset.blob);
-        if (u) im.src = u; else im.style.display = 'none';
+    root.querySelectorAll('img[data-mv-poster]').forEach(async im=>{
+        const m=mvById(im.dataset.mvPoster);if(!m)return;
+        const urls=mvPosterUrls(m);
+        if(m.coverId){const local=await BlobDB.url(m.coverId,'thumb');if(local)urls.unshift(local);}
+        if(!im.isConnected)return;
+        let n=0;
+        function next(){if(!im.isConnected)return;if(n>=urls.length){im.style.display='none';return;}im.style.display='';im.src=urls[n++];}
+        im.onerror=next;im.onload=()=>{im.style.display='';};next();
     });
+}
+let mvPosterRepairing=false;
+async function mvRepairPosters(){
+    if(mvPosterRepairing)return;
+    const btn=$('#movies-repair-posters');mvPosterRepairing=true;btn.disabled=true;
+    let restored=0,healthy=0;
+    const ids=movies.map(m=>m.id);
+    const label=btn.innerHTML;
+    try{
+        await mvPool(ids,2,async id=>{
+            const m=mvById(id);if(!m)return;
+            const local=m.coverId&&await BlobDB.url(m.coverId,'thumb');
+            if(local&&await mvPosterLoads(local)){healthy++;return;}
+            const work={...m}, original={...m};
+            if(!await mvRecoverPoster(work))return;
+            const cur=mvById(id);if(!cur||cur.coverId!==original.coverId||cur.posterUrl!==original.posterUrl||cur.posterPath!==original.posterPath)return;
+            const old={coverId:cur.coverId,posterUrl:cur.posterUrl,posterPath:cur.posterPath,updatedAt:cur.updatedAt};
+            for(const k of ['coverId','posterUrl','posterPath'])if(work[k]!==undefined)cur[k]=work[k];
+            cur.updatedAt=Date.now();
+            if(!saveMovies()){Object.assign(cur,old);return;}
+            restored++;renderMovies();
+        });
+        toast('Обложки: восстановлено '+restored+', уже есть '+healthy+', не найдено '+(ids.length-restored-healthy),{ms:5500});
+    }finally{mvPosterRepairing=false;btn.disabled=false;btn.innerHTML=label;}
 }
 // Строка списка без обложки (вид «Списком»): название, год и тип, среднее по оценкам, ваша оценка, статус и меню действий
 const MV_ST_ICON = { queue: 'bookmark', watching: 'visibility', watched: 'done_all' };
@@ -302,6 +329,7 @@ function renderMovies() {
     $('#movies-all-bar').hidden = !movies.length;
     $('#movies-refresh').hidden = !queue.length && !watching.length;
     $('#movies-pdf').disabled = !movies.length;
+    if($('#movies-repair-posters'))$('#movies-repair-posters').disabled = !movies.length || mvPosterRepairing;
     const keys = mvHasTmdb();
     $('#movies-banner').hidden = keys;
     mvHydrate($('#movies'));
@@ -468,6 +496,7 @@ function initMovies() {
     });
     $('#movies-all-sort').addEventListener('change', e => { mvUi.allSort = e.target.value; LS.set('movie_ui', mvUi); renderMovies(); });
     $('#movies-refresh').addEventListener('click', mvRefreshAll);
+    $('#movies-repair-posters')?.addEventListener('click',mvRepairPosters);
     $('#movies-pdf').addEventListener('click', openMoviesPdfSheet);
 
     initScan();
