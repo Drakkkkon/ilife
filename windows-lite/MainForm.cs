@@ -120,6 +120,7 @@ namespace ILifeLite
             }
             catch (Exception ex)
             {
+                HubSdk.Report("startup",ex);
                 // нет WebView2 Runtime (в Windows 10 до 2021 года бывает): предложить поставить
                 var r = MessageBox.Show(this, "Для iLife нужен компонент Microsoft Edge WebView2. Он бесплатный и ставится за минуту.\n\nОткрыть страницу загрузки?\n\n(" + ex.Message + ")", "iLife", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                 if (r == DialogResult.Yes) Process.Start(new ProcessStartInfo("https://developer.microsoft.com/microsoft-edge/webview2/#download") { UseShellExecute = true });
@@ -127,6 +128,7 @@ namespace ILifeLite
                 return;
             }
             var core = web.CoreWebView2;
+            core.ProcessFailed += (s,e) => HubSdk.Report("background_task",new InvalidOperationException());
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = true;
@@ -154,7 +156,7 @@ namespace ILifeLite
                         e.Handled=true;
                         if(Visible)relayForm.Show(this);else relayForm.Show();
                     }
-                    catch { e.Handled=true; if(relayForm!=null)relayForm.Dispose(); }
+                    catch (Exception ex) { HubSdk.Report("background_task",ex); e.Handled=true; if(relayForm!=null)relayForm.Dispose(); }
                     finally { deferral.Complete(); }
                     return;
                 }

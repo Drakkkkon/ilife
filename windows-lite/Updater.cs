@@ -106,7 +106,7 @@ namespace ILifeLite
             if(busy){report(Current,"","Обновление уже проверяется или устанавливается.");return;}
             busy=true;
             try{report(Current,"","Проверка облака…");var m=await Latest();report(Current,m.Version,Newer(m.Version,Current)?"Доступно обновление.":"Установлена актуальная версия.");}
-            catch(Exception ex){report(Current,"","Не удалось проверить облако: "+ex.Message);}
+            catch(Exception ex){HubSdk.Report("update_check",ex);report(Current,"","Не удалось проверить облако: "+ex.Message);}
             finally{busy=false;}
         }
         public async void Check(bool manual)
@@ -123,7 +123,7 @@ namespace ILifeLite
                 using(var wc=new WebClient())await wc.DownloadFileTaskAsync(m.Url,file);
                 LaunchVerified(file,m);
                 file=null;
-            }catch(Exception ex){if(manual)MessageBox.Show(owner,"Не удалось обновить программу.\n\n"+ex.Message,"iLife",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+            }catch(Exception ex){HubSdk.Report(file==null?"update_check":"update_install",ex);if(manual)MessageBox.Show(owner,"Не удалось обновить программу.\n\n"+ex.Message,"iLife",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
             finally{owner.Text="iLife";busy=false;if(file!=null)try{File.Delete(file);}catch{}}
         }
         public async void Manual()
@@ -138,7 +138,7 @@ namespace ILifeLite
                 if(!Verify(chosen,m))throw new InvalidDataException("Этот файл не соответствует размеру и SHA-256 актуального официального установщика. Скачайте актуальный релиз iLife.");
                 file=Stage(m);File.Copy(chosen,file,false);
                 LaunchVerified(file,m);file=null;
-            }catch(Exception ex){MessageBox.Show(owner,"Файл не запущен.\n\n"+ex.Message,"iLife — ручное обновление",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+            }catch(Exception ex){HubSdk.Report("update_install",ex);MessageBox.Show(owner,"Файл не запущен.\n\n"+ex.Message,"iLife — ручное обновление",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
             finally{busy=false;if(file!=null)try{File.Delete(file);}catch{}}
         }
     }
