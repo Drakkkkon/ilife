@@ -40,7 +40,7 @@ jobs:
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: iLife-Desktop-2.23.0-x64
+          name: iLife-Desktop-2.23.2-x64
           path: windows-lite/dist/*.exe
           if-no-files-found: error
   release:
@@ -52,7 +52,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: iLife-Desktop-2.23.0-x64
+          name: iLife-Desktop-2.23.2-x64
           path: release
       - name: Publish version and checksum
         env:
@@ -63,11 +63,11 @@ jobs:
           python3 - <<'PY'
           import hashlib,json,pathlib
           p=next(pathlib.Path('.').glob('*.exe'))
-          data={'version':'2.23.0','url':'https://github.com/Drakkkkon/ilife/releases/download/v2.23.0/'+p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'size':p.stat().st_size,'notes':'iLife Desktop: compact dashboard layout, existing data profile retained.'}
+          data={'version':'2.23.2','url':'https://github.com/Drakkkkon/ilife/releases/download/v2.23.2/'+p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'size':p.stat().st_size,'notes':'iLife Desktop: new 3D program icon, existing data profile retained.'}
           pathlib.Path('update.json').write_text(json.dumps(data))
           PY
-          if gh release view v2.23.0 >/dev/null 2>&1; then
+          if gh release view v2.23.2 >/dev/null 2>&1; then
             echo "Release already exists; use a new version for new binaries."
             exit 1
           fi
-          gh release create v2.23.0 *.exe update.json --title 'iLife Desktop 2.23.0' --notes 'Windows x64. Compact dashboard layout. Existing WebView2 data profile retained.' --target "${GITHUB_SHA}"
+          gh release create v2.23.2 *.exe update.json --title 'iLife Desktop 2.23.2' --notes 'Windows x64. New 3D program icon. Existing WebView2 data profile retained.' --target "${GITHUB_SHA}"
