@@ -84,7 +84,7 @@ function initDaySummary(){
     if(!$('#ds-body'))return;
     $('#td-summary').onclick=()=>{dsDay=todayKey();showTab('day-summary');};
     $('#ds-prev').onclick=()=>dsSelect(dsShift(dsDay,-1));$('#ds-next').onclick=()=>dsSelect(dsShift(dsDay,1));$('#ds-today').onclick=()=>dsSelect(todayKey());$('#ds-date').onchange=e=>dsSelect(e.target.value);
-    $('#ds-refresh').onclick=()=>ilBridgeSync();$('#ds-backlog').onclick=e=>{const b=e.target.closest('[data-ds-day]');if(b)dsSelect(b.dataset.dsDay);};
+    $('#ds-refresh').onclick=ilBridgeManualRefresh;$('#ds-backlog').onclick=e=>{const b=e.target.closest('[data-ds-day]');if(b)dsSelect(b.dataset.dsDay);};
     $('#ds-confirm').onclick=async()=>{
         if(dsBusy||!dsReview.length)return;
         const frozen=dsReview.map(q=>structuredClone(q));dsBusy=true;$('#ds-confirm').disabled=true;

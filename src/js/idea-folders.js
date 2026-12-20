@@ -51,7 +51,7 @@ function ideaProjectUnion(...lists) {
     return [...map.values()];
 }
 function ideaProjectNames() { return ideaProjectUnion(LS.get('idea_projects',[]),ideas.map(i=>i.project)); }
-function ideaProjectsApply(list) { return LS.set('idea_projects',ideaProjectUnion(ideaProjectNames(),list)); }
+function ideaProjectsApply(list) { const saved=LS.set('idea_projects',ideaProjectUnion(ideaProjectNames(),list)); if(saved&&typeof ilBridgeSchedulePublish==='function')ilBridgeSchedulePublish(); return saved; }
 function ideaProjectMatch(i,p=ideaProjectSelected) { return p===null || normText(ideaProjectClean(i.project))===normText(p); }
 function ideaProjectOptions(selected='') {
     return [''].concat(ideaProjectNames()).map(p=>'<option value="'+esc(p)+'"'+(normText(p)===normText(selected)?' selected':'')+'>'+esc(p||'Без папки')+'</option>').join('');

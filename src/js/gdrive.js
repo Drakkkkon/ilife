@@ -506,6 +506,7 @@ async function gApply(merged) {
         if (typeof updateComposerMeta === 'function') updateComposerMeta();
         if (typeof renderStorageInfo === 'function') renderStorageInfo();
     } finally { gApplying = false; }
+    if(typeof ilBridgeSchedulePublish==='function')ilBridgeSchedulePublish();
     homeAfterData();   // дела, пришедшие со старой версии, переносятся в «Мой день»
 }
 
@@ -966,6 +967,7 @@ async function runCloudSync(opts) {
         if (gEditSeq === seq0) LS.del('g_dirty'); else gAgain = true;
         LS.set('g_last', Date.now());
         setCloudStatus('ok', mediaWarn);
+        if(manual&&typeof ilBridgeSchedulePublish==='function')ilBridgeSchedulePublish(true);
         weekBackup();   // раз в неделю — отдельная копия с датой
         return true;
     } catch (e) {

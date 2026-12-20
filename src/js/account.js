@@ -23,6 +23,7 @@ function initAccount() {
             key: s => gKey(s)
         },
         onStatus: st => {
+            if(st.state==='ok'&&typeof ilBridgeSchedulePublish==='function')ilBridgeSchedulePublish();
             const b = $('#acct-badge');
             if (!b) return;
             const u = MMAccount.user();

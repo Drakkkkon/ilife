@@ -38,7 +38,7 @@ function nvUndo(){
 window.addEventListener('load',()=>{
     $('#dc-theme').onclick=()=>{applyTheme(settings.theme==='fluent-dark'?'fluent-light':'fluent-dark');saveSettings();};
     $('#dc-connect').onclick=()=>{showTab('settings');if(typeof sgReveal==='function')sgReveal('bridge-card');};
-    $('#nv-refresh').onclick=()=>ilBridgeSync();$('#nv-undo').onclick=nvUndo;
+    $('#nv-refresh').onclick=ilBridgeManualRefresh;$('#nv-undo').onclick=nvUndo;
     const observe=new MutationObserver(()=>{nvRender();if(window.__ILIFE_DESKTOP__&&window.chrome?.webview)window.chrome.webview.postMessage(document.documentElement.dataset.mode==='dark'?'theme-dark':'theme-light');});
     observe.observe(document.documentElement,{attributes:true,attributeFilter:['data-mode','data-tab']});nvRender();if(window.__ILIFE_DESKTOP__&&window.chrome?.webview)window.chrome.webview.postMessage(document.documentElement.dataset.mode==='dark'?'theme-dark':'theme-light');
 });

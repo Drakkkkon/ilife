@@ -33,3 +33,14 @@ test('project ideas keep old records and respect idea permission',()=>{
  assert.equal(adapter.projection(result,{ideas:{read:true}}).ideas.find(i=>i.text==='New note').category,'Demo project');
  assert.equal(adapter.projection(result,{}).ideas,undefined);
 });
+
+test('idea snapshot includes empty folders under the existing ideas grant, without modifying local data',()=>{
+ const s={ideas:[{id:'a',text:'original',project:'iLife',files:[{id:'secret'}]},{id:'b',text:'unfiled'}],ideaProjects:['iLife','Пустая','ILIFE']};
+ const before=JSON.stringify(s);
+ const r=adapter.projection(s,{ideas:{read:true}});
+ assert.deepEqual(r.idea_projects,['iLife','Пустая']);
+ assert.equal(r.ideas[0].category,'iLife');assert.equal(r.ideas[1].category,undefined);
+ assert.equal(r.ideas[0].files,undefined);assert.equal(JSON.stringify(s),before);
+ assert.equal(adapter.projection(s,{ideas:{write:true}}).idea_projects,undefined);
+ assert.equal(adapter.projection(s,{ideas:{write:true}}).ideas,undefined);
+});

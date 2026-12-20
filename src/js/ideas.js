@@ -21,7 +21,7 @@ let ideaQuery = '';
 let ideasShown = 40;
 let recorder = null;
 
-function saveIdeas() { if (typeof cloudLocalChanged === 'function') cloudLocalChanged(); return LS.set('ideas', ideas); }
+function saveIdeas() { if (typeof cloudLocalChanged === 'function') cloudLocalChanged(); const saved=LS.set('ideas', ideas); if(saved&&typeof ilBridgeSchedulePublish==='function')ilBridgeSchedulePublish(); return saved; }
 
 // ---------- Хештеги и текст ----------
 const TAG_RE = /(?<![\p{L}\p{N}_\/&])#([\p{L}\p{N}_]{1,40})/gu;
