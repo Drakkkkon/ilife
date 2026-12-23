@@ -166,6 +166,7 @@ async function bootstrap() {
     if (spReturn) { await spotifyHandleRedirect(); start = 'settings'; renderSpotifyCard(); }
     showTab(wantChangelog ? 'settings' : start);
     if (wantChangelog) goToChangelog();
+    il3Notice();
     refreshRates();
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

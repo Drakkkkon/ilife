@@ -96,3 +96,18 @@ const ILStore = (function () {
     const flush = async () => { let c; do { c = chain; await c; } while (c !== chain); };
     return { hydrate, flush, tx, split, info: () => ({ cold: known.size, failed, limit: LIMIT }) };
 })();
+
+// ---------- Откат с 3.0: что сохранено, но здесь не показывается ----------
+// Записи новых разделов 2.23.5 хранит и передаёт без изменений, но страниц для них в ней нет. Молчать об этом нельзя.
+const IL3_KINDS = { food: 'питание', wellness: 'самочувствие', wellness_param: 'самочувствие', med_stock: 'остатки лекарств', med_skip: 'пропуски приёма', book: 'книги', link: 'связи', mappos: 'карта связей', idea_rev: 'история идей', daycard: 'карточки дня', fin_account: 'счета', fin_product: 'товары и цены', fin_sub: 'подписки', fin_budget: 'бюджеты', fin_goal: 'цели', fin_cat: 'категории' };
+function il3Hidden() {
+    const m = new Map(); let odd = 0;
+    extra.forEach(x => { if (!x || x.deletedAt) return; const n = IL3_KINDS[x.kind]; if (n) m.set(n, (m.get(n) || 0) + 1); else if (x.kind === 'finance_tx' && (x.type === 'refund' || x.type === 'transfer')) odd++; });
+    return { list: [...m], n: [...m.values()].reduce((a, b) => a + b, 0), odd };
+}
+function il3Notice() {
+    const h = il3Hidden(), key = h.n + '/' + h.odd; if (!h.n && !h.odd || LS.get('il3_seen', '') === key || $('#il3-note')) return;
+    const box = document.createElement('div'); box.id = 'il3-note'; box.setAttribute('role', 'status'); box.style.cssText = 'margin:0 0 1rem;padding:1rem;border-radius:.75rem;border:1px solid var(--md-outline-variant);background:var(--md-container);color:var(--md-on-surface);font-size:.92rem;line-height:1.45';
+    box.innerHTML = '<b>Здесь видны не все записи iLife 3.0</b><p style="margin:.35rem 0">' + (h.n ? 'Сохранены, но в версии ' + esc(APP_VERSION) + ' для них нет страниц: ' + h.list.map(x => esc(x[0]) + ' — ' + x[1]).join(', ') + '. ' : '') + (h.odd ? 'Возвратов и переводов: ' + h.odd + '. Они есть в журнале финансов, но в итоги этой версии не входят, поэтому суммы отличаются от iLife 3.0. ' : '') + 'Ничего не удалено: после возвращения на 3.0 всё появится снова.</p><button type="button" class="btn">Понятно</button>';
+    box.querySelector('button').onclick = () => { LS.set('il3_seen', key); box.remove(); }; const main = $('main'); if (main) main.prepend(box);
+}
