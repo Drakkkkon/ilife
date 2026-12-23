@@ -20,7 +20,10 @@ function initAccount() {
             get: () => gLocalSnapshot(),
             merge: (local, remote) => gMerge(local, remote),
             apply: merged => gApply(merged),
-            key: s => gKey(s)
+            key: s => gKey(s),
+            valid: gSnapshotOk,
+            // ключи на этом устройстве не синхронизируются — чужие ключи в облаке не теряем
+            carry: (s, remote) => { if (remote && !s.keys && remote.keys) { s.keys = remote.keys; s.keysAt = remote.keysAt; } }
         },
         onStatus: st => {
             if(st.state==='ok'&&typeof ilBridgeSchedulePublish==='function')ilBridgeSchedulePublish();

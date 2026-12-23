@@ -63,7 +63,7 @@ const G_GAL_SECS = {
     video: { key: 'video', folder: G_VIDEO_FOLDER_NAME, folderKey: 'g_video_folder', up: 'g_vid_up', tup: 'g_vid_tup', max: G_VIDEO_MAX, list: () => videos, mime: g => 'video/mp4', resumable: true }
 };
 // Всё, что запоминается про Диск на этом устройстве (при смене или выходе из аккаунта забываем)
-const G_CACHE_KEYS = ['g_bk_folder', 'g_bk_at', 'g_folder', 'g_media_folder', 'g_gallery_folder', 'g_video_folder', 'g_gal_thumb_folder', 'g_file', 'g_remote_mod', 'g_last', 'g_up', 'g_gal_up', 'g_gal_tup', 'g_vid_up', 'g_vid_tup', 'g_gal_try', 'g_gal_orphan', 'g_song_folder', 'g_song_dirs', 'g_song_up', 'g_song_names', 'g_song_try', 'g_song_orphan'];
+const G_CACHE_KEYS = ['g_pending_rev', 'g_bk_folder', 'g_bk_at', 'g_folder', 'g_media_folder', 'g_gallery_folder', 'g_video_folder', 'g_gal_thumb_folder', 'g_file', 'g_remote_mod', 'g_last', 'g_up', 'g_gal_up', 'g_gal_tup', 'g_vid_up', 'g_vid_tup', 'g_gal_try', 'g_gal_orphan', 'g_song_folder', 'g_song_dirs', 'g_song_up', 'g_song_names', 'g_song_try', 'g_song_orphan'];
 
 let gToken = null, gTokenExpiry = 0;
 let gUser = null;            // { email, name, picture }
@@ -264,11 +264,50 @@ async function gCreateDataFile(folderId, data) {
 async function gReadJson(id) {
     const text = await (await gFetch(G_DRIVE_API + '/files/' + encodeURIComponent(id) + '?alt=media')).text();
     let j; try { j = JSON.parse(text); } catch (e) { throw gErr('format', 'файл данных на Google Диске повреждён'); }
-    if (!j || typeof j !== 'object') throw gErr('format', 'файл данных на Google Диске повреждён');
+    if (!gSnapshotOk(j)) throw gErr('format', 'файл данных на Google Диске повреждён; записи на устройстве целы, файл не изменён');
     return j;
 }
 async function gWriteJson(id, data) {
-    return (await gFetch(G_UPLOAD_API + '/files/' + encodeURIComponent(id) + '?uploadType=media&fields=id,modifiedTime', { method: 'PATCH', headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(data) })).json();
+    return (await gFetch(G_UPLOAD_API + '/files/' + encodeURIComponent(id) + '?uploadType=media&fields=id,modifiedTime,headRevisionId', { method: 'PATCH', headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(data) })).json();
+}
+async function gFileHead(id) { return (await gFetch(G_DRIVE_API + '/files/' + encodeURIComponent(id) + '?fields=id,modifiedTime,headRevisionId')).json(); }
+// У Google Диска нет записи «только если файл не менялся». Поэтому после своей записи смотрим историю файла: если между
+// прочитанной версией и нашей кто-то успел записать свою, забираем её из истории и сливаем — записи не теряются.
+async function gOverwritten(id, baseRev, ownRev) {
+    if (!baseRev || !ownRev) return [];
+    const revs = []; let page = '';
+    do {
+        const j = await (await gFetch(G_DRIVE_API + '/files/' + encodeURIComponent(id) + '/revisions?pageSize=1000&fields=' + encodeURIComponent('nextPageToken,revisions(id)') + (page ? '&pageToken=' + encodeURIComponent(page) : ''))).json();
+        revs.push(...(j.revisions || []).map(r => r.id)); page = j.nextPageToken || '';
+    } while (page);
+    const a = revs.indexOf(baseRev), b = revs.indexOf(ownRev), out = [];
+    if (b < 0) return [];
+    for (const rev of revs.slice(a < 0 ? Math.max(0, b - 1) : a + 1, b)) {
+        const text = await (await gFetch(G_DRIVE_API + '/files/' + encodeURIComponent(id) + '/revisions/' + encodeURIComponent(rev) + '?alt=media')).text();
+        let s = null; try { s = JSON.parse(text); } catch (e) {}
+        if (gSnapshotOk(s)) out.push(s);
+    }
+    return out;
+}
+// Записывает снимок; 'busy' — файл изменился после чтения (нужно прочитать заново), 'merged' — слили перезаписанное
+async function gCommitJson(id, data, baseRev, readMod) {
+    const head = await gFileHead(id);
+    if (baseRev && head.headRevisionId ? head.headRevisionId !== baseRev : head.modifiedTime !== readMod) return 'busy';
+    // Метка переживает закрытие приложения: если оно оборвётся сразу после записи, проверка истории пройдёт при следующем запуске
+    LS.set('g_pending_rev', { file: id, base: baseRev || '' });
+    const saved = await gWriteJson(id, data);
+    LS.set('g_pending_rev', { file: id, base: baseRev || '', own: saved.headRevisionId || '' });
+    LS.set('g_remote_mod', saved.modifiedTime || '');
+    return (await gCheckPending()) ? 'merged' : 'ok';
+}
+async function gCheckPending() {
+    const p = LS.get('g_pending_rev', null);
+    if (!p || !p.file) return false;
+    const own = p.own || (await gFileHead(p.file)).headRevisionId;
+    const lost = await gOverwritten(p.file, p.base, own);
+    for (const s of lost) { const l = gLocalSnapshot(); if (gKey(gMerge(l, s), !!l.keys) !== gKey(l, !!l.keys)) { await gApply(s); LS.set('g_dirty', true); gEditSeq++; } }
+    LS.del('g_pending_rev');
+    return lost.length > 0;
 }
 
 // ---------- Отметки изменений, надгробия, слияние ----------
@@ -457,8 +496,22 @@ function gAllMediaRefs() { const s = mediaRefs(ideas); trashRefs().forEach(id =>
 function gAllSongAudio() { return new Set(gAsList(songs).map(x => x.audioId).filter(Boolean)); }
 function gDraftIds() { const s = new Set(); try { (draft.files || []).forEach(f => s.add(f.id)); } catch (e) {} return s; }
 
+function gFileInUse(id) { return gAllMediaRefs().has(id) || gDraftIds().has(id) || gAllSongAudio().has(id) || gallery.some(g => g.id === id) || videos.some(g => g.id === id); }
+
+// Снимок похож на настоящий: принадлежит iLife, формат этой версии известен, списки на месте
+function gSnapshotOk(s) {
+    if (!s || typeof s !== 'object' || Array.isArray(s) || s.app !== 'ilife' || (Number(s.format) || 1) > 1) return false;
+    if (!s.ideas || !s.todos) return false;
+    return G_LISTS.every(l => s[l.key] == null || typeof s[l.key] === 'object');   // список или, как в старых файлах, объект «id → запись»
+}
+
 // Применяет слитые данные на этом устройстве
+// Обмен занимает время, и за него могли появиться новые записи. Поэтому полученное ещё раз сливается с тем, что на
+// устройстве прямо сейчас; от этой точки до gInitBaseline нет ни одного await — вклиниться и потеряться нечему.
 async function gApply(merged) {
+    if (gBaseline) gStamp();                       // отметить правки, которые ещё не успели получить время
+    merged = gMerge(gLocalSnapshot(), merged);
+    let oldFiles;
     gApplying = true;
     try {
         const oldRefs = gAllMediaRefs(), oldGal = new Set(gallery.map(g => g.id).concat(videos.map(g => g.id))), oldAudio = gAllSongAudio();
@@ -477,13 +530,7 @@ async function gApply(merged) {
         if (gCfg().keys && merged.keys) { keysChanged = gApplyKeys(merged.keys); keysAt = gKeysAtNorm(merged.keysAt); }
         gMetaSave({ scalarsAt: Number(merged.scalarsAt) || 0, keysAt, deleted: merged.deleted });
         gInitBaseline();
-        // вложения записей, удалённых или изменённых на другом устройстве, здесь больше не нужны
-        const newRefs = gAllMediaRefs(), keep = gDraftIds();
-        for (const id of oldRefs) if (!newRefs.has(id) && !keep.has(id)) await BlobDB.del(id);
-        const newGal = new Set(gallery.map(g => g.id).concat(videos.map(g => g.id)));   // фото и видео, удалённые на другом устройстве
-        for (const id of oldGal) if (!newGal.has(id)) await BlobDB.del(id);
-        const newAudio = gAllSongAudio();   // аудио песен, удалённых на другом устройстве
-        for (const id of oldAudio) if (!newAudio.has(id)) await BlobDB.del(id);
+        oldFiles = new Set([...oldRefs, ...oldGal, ...oldAudio]);
         IX.clear(); renderIdeas(); renderTodo(); renderMovies(); renderDraft(); renderThemes();
         if (typeof galRefreshIfOpen === 'function') galRefreshIfOpen();
         if (typeof renderSongs === 'function') renderSongs();
@@ -506,6 +553,9 @@ async function gApply(merged) {
         if (typeof updateComposerMeta === 'function') updateComposerMeta();
         if (typeof renderStorageInfo === 'function') renderStorageInfo();
     } finally { gApplying = false; }
+    // Вложения записей, удалённых или изменённых на другом устройстве, здесь больше не нужны. Ссылки проверяются перед
+    // каждым удалением заново: пока идёт очистка, запись могла вернуться или получить новое вложение.
+    for (const id of oldFiles || []) if (!gFileInUse(id)) await BlobDB.del(id);
     if(typeof ilBridgeSchedulePublish==='function')ilBridgeSchedulePublish();
     homeAfterData();   // дела, пришедшие со старой версии, переносятся в «Мой день»
 }
@@ -927,10 +977,15 @@ async function runCloudSync(opts) {
         const folderId = await gEnsureFolder(G_FOLDER_NAME, '', 'g_folder');
         const file = await gFindDataFile(folderId);
         const cfg = gCfg();
-        let remote = null, remoteChanged = false;
+        let remote = null, remoteChanged = false, baseRev = '';
         if (file) {
+            if (LS.get('g_pending_rev', null)) await gCheckPending();   // прошлый обмен оборвался сразу после записи
             remoteChanged = file.modifiedTime !== LS.get('g_remote_mod', '');
-            if (remoteChanged || LS.get('g_dirty', false) || manual) remote = await gReadJson(file.id);
+            if (remoteChanged || LS.get('g_dirty', false) || manual) {
+                const head = await gFileHead(file.id);   // версия, которую читаем: по ней узнаем, не перезаписали ли чужую
+                baseRev = head.headRevisionId || ''; file.modifiedTime = head.modifiedTime;
+                remote = await gReadJson(file.id);
+            }
         }
         if (remote) gKeysInfoSave(remote);   // для строки-подсказки в Настройках: что было на Диске при проверке
         // слияние считаем сразу после чтения, чтобы не потерять правки, сделанные во время загрузки
@@ -960,8 +1015,14 @@ async function runCloudSync(opts) {
         if (!file) {
             const created = await gCreateDataFile(folderId, final);
             LS.set('g_remote_mod', created.modifiedTime || '');
+            // два устройства могли создать файл одновременно: общим считается самый старый, остальное сольётся следующим заходом
+            const all = await gList("name='" + G_FILE_NAME + "' and '" + folderId + "' in parents and trashed=false and 'me' in owners", 'id,modifiedTime', 20, 'createdTime');
+            if (all[0] && all[0].id !== created.id) { LS.set('g_file', all[0].id); LS.set('g_remote_mod', ''); gEditSeq++; }
         } else if (remote) {
-            if (gKey(final) !== gKey(remote)) { const saved = await gWriteJson(file.id, final); LS.set('g_remote_mod', saved.modifiedTime || ''); }
+            if (gKey(final) !== gKey(remote)) {
+                const res = await gCommitJson(file.id, final, baseRev, file.modifiedTime);
+                if (res === 'busy') { LS.set('g_remote_mod', ''); gEditSeq++; }   // уйдёт следующим заходом, через 0,4 с
+            }
             else LS.set('g_remote_mod', file.modifiedTime || '');
         }
         if (gEditSeq === seq0) LS.del('g_dirty'); else gAgain = true;

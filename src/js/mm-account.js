@@ -1,5 +1,5 @@
 /* =====================================================================================================
-   Общий аккаунт для всех сайтов Drakkkkon (mm-account.js, 1.0.0)
+   Общий аккаунт для всех сайтов Drakkkkon (mm-account.js, 1.1.0)
    Вход и регистрация по почте и паролю через Firebase (проект money99774 — тот же, что «Аккаунт My Money»).
    Все сайты лежат на одном адресе drakkkkon.github.io, поэтому вход общий: вошли на одном сайте — вошли на всех.
    Данные каждого сайта — в своей ветке базы: users/<uid>/apps/<сайт> = { json: снимок строкой, updatedAt, v }.
@@ -91,8 +91,51 @@
             'auth/requires-recent-login': 'Для этого действия выйдите и войдите заново.'
         };
         if (map[code]) return map[code];
+        if (e && e.mma) return e.message;
         if (/permission/i.test(String(e && e.message))) return 'Нет доступа к данным аккаунта. Выйдите и войдите снова.';
         return 'Ошибка: ' + ((e && e.message) || e);
+    }
+
+    // =================================================================================================
+    // Чтение и запись облачного снимка (2.23.4)
+    // =================================================================================================
+    function syncErr(code, text) { var e = new Error(text); e.code = code; e.mma = true; return e; }
+    // Нечитаемый снимок — это ошибка, а не «в облаке пусто»: иначе устройство затёрло бы чужие записи своими.
+    function readCloud(remoteAt, okFn) {
+        if (!remoteAt) return Promise.resolve(null);
+        return ref().child('json').once('value').then(function (x) {
+            var o = null;
+            try { o = JSON.parse(x.val()); } catch (e) { o = null; }
+            if (!o || typeof o !== 'object' || Array.isArray(o) || (okFn && !okFn(o))) throw syncErr('mma/damaged', 'Снимок в облаке повреждён. Записи на устройстве целы, облако не изменено.');
+            return o;
+        });
+    }
+    // Атомарная запись: сервер принимает снимок, только если с момента чтения (expectedAt) его никто не менял.
+    // Возвращает новое время снимка или null, если другое устройство успело раньше, — тогда нужно прочитать и слить заново.
+    // Время ставим сами (по часам сервера и строго больше прежнего): так оно известно точно, и чужую запись,
+    // пришедшую сразу после нашей, нельзя принять за свою.
+    function writeCloud(json, expectedAt) {
+        return fbApp.database().ref('.info/serverTimeOffset').once('value').then(function (o) { return Number(o.val()) || 0; }, function () { return 0; }).then(function (offset) {
+            var at = 0;
+            return ref().transaction(function (cur) {
+                // cur === null бывает и просто потому, что SDK ещё не знает содержимое: тогда сервер сам отклонит запись и пришлёт настоящее
+                if (cur && (Number(cur.updatedAt) || 0) !== expectedAt) return undefined;
+                at = Math.max(Math.round(Date.now() + offset), expectedAt + 1);
+                return { json: json, updatedAt: at, v: 1 };
+            }, undefined, false).then(function (t) { return t.committed ? at : null; });
+        });
+    }
+    // Повтор при столкновении устройств: небольшая случайная пауза, чтобы они не сталкивались снова
+    function withRetry(step) {
+        var n = 0;
+        function go() {
+            return step().then(function (r) {
+                if (r) return r;
+                if (++n >= 8) throw syncErr('mma/busy', 'Другое устройство сейчас тоже синхронизируется. Повтор будет через минуту.');
+                return new Promise(function (res) { setTimeout(res, 80 * n + Math.random() * 220 * n); }).then(go);
+            });
+        }
+        return go();
     }
 
     // =================================================================================================
@@ -225,7 +268,9 @@
     }
     function specOf(id) { var m = /^idb:(\d+):/.exec(id); return m ? (cfg.idb || [])[Number(m[1])] : null; }
 
-    function itemsSync() {
+    function itemsSync() { return withRetry(itemsStep); }
+    var itemsApplied = 0;   // сколько чужих правок применено в попытках, закончившихся столкновением
+    function itemsStep() {
         var now = Date.now(), base = jget(k('base'), {}), changedLocal = false;
         return collectLocal().then(function (L) {
             var local = L.map;
@@ -245,8 +290,8 @@
             return ref().child('updatedAt').once('value').then(function (s) {
                 var remoteAt = Number(s.val()) || 0, lastRemote = Number(lsGet(k('remote'))) || 0;
                 if (!changedLocal && remoteAt === lastRemote && firstSyncDone) return { applied: false, uploaded: false };
-                var getRemote = remoteAt ? ref().child('json').once('value').then(function (x) { try { return JSON.parse(x.val() || '{}') || {}; } catch (e) { return {}; } }) : Promise.resolve({});
-                return getRemote.then(function (R) {
+                return readCloud(remoteAt, function (o) { return !!o.items && typeof o.items === 'object'; }).then(function (R) {
+                    R = R || {};
                     var Ri = R.items || {}, Rd = R.del || {};
                     // Первый вход на этом устройстве в аккаунт, где уже есть данные: берём данные аккаунта,
                     // а своё отправляем только то, чего в аккаунте ещё нет (иначе пустой новый телефон затёр бы всё)
@@ -277,9 +322,19 @@
                             nb[id] = [hash(out.items[id].v), out.items[id].t];
                         });
                         var json = JSON.stringify(out), remoteJson = JSON.stringify({ items: Ri, del: Rd });
-                        var up = json !== remoteJson ? ref().set({ json: json, updatedAt: firebase.database.ServerValue.TIMESTAMP, v: 1 })
-                            .then(function () { return ref().child('updatedAt').once('value'); }).then(function (x) { return Number(x.val()) || Date.now(); }) : Promise.resolve(remoteAt);
+                        var up = json !== remoteJson ? writeCloud(json, remoteAt) : Promise.resolve(remoteAt);
                         return up.then(function (at) {
+                            if (at === null) {
+                                // столкновение: пришедшее уже записано на устройство, поэтому отмечаем его как известное — иначе
+                                // при повторе оно выглядело бы своей свежей правкой
+                                toApply.forEach(function (it) {
+                                    if (applied.wrote[it.id]) base[it.id] = it.del ? undefined : [hash(it.v), out.items[it.id].t];
+                                    if (!base[it.id]) delete base[it.id];
+                                });
+                                itemsApplied += applied.count; lsSet(k('base'), JSON.stringify(base));
+                                return null;
+                            }
+                            applied.count += itemsApplied; itemsApplied = 0;
                             lsSet(k('base'), JSON.stringify(nb)); lsSet(k('remote'), String(at));
                             return { applied: applied.count > 0, uploaded: json !== remoteJson };
                         });
@@ -332,22 +387,29 @@
     // =================================================================================================
     // Способ «snapshot»: сайт сам собирает и сливает снимки
     // =================================================================================================
-    function snapshotSync() {
-        var S = cfg.snapshot, local = S.get(), localKey = hash(S.key(local));
+    // apply(merged) обязан ещё раз слить полученное с текущим состоянием: пока снимок скачивался, могли появиться новые записи.
+    function snapshotSync() { var wasApplied = false; return withRetry(function () { return snapshotStep(function () { wasApplied = true; }); }).then(function (r) { r.applied = wasApplied; return r; }); }
+    function snapshotStep(onApplied) {
+        var S = cfg.snapshot;
         return ref().child('updatedAt').once('value').then(function (s) {
-            var remoteAt = Number(s.val()) || 0, lastRemote = Number(lsGet(k('remote'))) || 0, lastLocal = lsGet(k('local'));
-            var remoteChanged = remoteAt !== lastRemote, localChanged = localKey !== lastLocal;
-            if (!remoteChanged && !localChanged && firstSyncDone) return { applied: false, uploaded: false };
-            var getRemote = remoteAt ? ref().child('json').once('value').then(function (x) { try { return JSON.parse(x.val() || 'null'); } catch (e) { return null; } }) : Promise.resolve(null);
-            return getRemote.then(function (remote) {
-                var merged = remote ? S.merge(local, remote) : local, mk = S.key(merged);
-                var needApply = remote && mk !== S.key(local);
-                var needUpload = !remote || mk !== S.key(remote);
+            var remoteAt = Number(s.val()) || 0, lastRemote = Number(lsGet(k('remote'))) || 0;
+            if (remoteAt === lastRemote && hash(S.key(S.get())) === lsGet(k('local')) && firstSyncDone) return { uploaded: false };
+            return readCloud(remoteAt, S.valid).then(function (remote) {
+                var local = S.get(), needApply = false;   // своё состояние берём после загрузки, а не до неё
+                if (remote) { var merged = S.merge(local, remote); needApply = S.key(merged) !== S.key(local); }
                 return Promise.resolve(needApply ? S.apply(merged) : null).then(function () {
-                    var after = needApply ? S.get() : merged;
-                    var up = needUpload ? ref().set({ json: JSON.stringify(after), updatedAt: firebase.database.ServerValue.TIMESTAMP, v: 1 })
-                        .then(function () { return ref().child('updatedAt').once('value'); }).then(function (x) { return Number(x.val()) || Date.now(); }) : Promise.resolve(remoteAt);
-                    return up.then(function (at) { lsSet(k('remote'), String(at)); lsSet(k('local'), hash(S.key(after))); return { applied: !!needApply, uploaded: needUpload }; });
+                    if (needApply) onApplied();
+                    // отпечаток и отправляемый текст — от одного и того же мгновения: правка, сделанная во время отправки,
+                    // останется неотправленной и уйдёт следующим заходом
+                    var now = S.get(), mark = hash(S.key(now));
+                    if (S.carry) S.carry(now, remote);
+                    var needUpload = !remote || S.key(now) !== S.key(remote);
+                    return (needUpload ? writeCloud(JSON.stringify(now), remoteAt) : Promise.resolve(remoteAt)).then(function (at) {
+                        if (at === null) return null;
+                        lsSet(k('remote'), String(at)); lsSet(k('local'), mark);
+                        if (hash(S.key(S.get())) !== mark) again = true;
+                        return { uploaded: needUpload };
+                    });
                 });
             });
         });
