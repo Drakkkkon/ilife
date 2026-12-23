@@ -125,6 +125,7 @@ function initNav() {
 
 async function bootstrap() {
     hydrateIcons();
+    extra = await ILStore.hydrate(extra);   // 2.23.5: операции, которые 3.0 перенесла в IndexedDB; обязательно до initCloud
     // Возврат со страницы входа Spotify (?code=…) — открываем «Настройки»
     const spReturn = /[?&](code|error)=/.test(location.search) && !!LS.get('sp_auth', null);
     const wantChangelog = (location.hash || '') === '#changelog';

@@ -39,6 +39,7 @@
     <script src="js/icons-line.js"></script>
     <script src="js/dnd-icons.js"></script>
     <script src="js/core.js"></script>
+    <script src="js/store.js"></script>
     <script src="js/theme.js"></script>
     <link rel="stylesheet" href="css/fluent.css">
     <link rel="stylesheet" href="css/desktop-next.css">
@@ -1313,7 +1314,7 @@
                 <div class="card" id="update-center-card">
                     <h3 class="card-title"><span class="ico"><i data-i="system_update"></i></span><span class="ttl">Обновления iLife Desktop</span></h3>
                     <div class="card-body">
-                        <div class="wk-tiles"><div><small>Версия веб-приложения</small><b class="app-ver">2.23.4</b></div><div><small>Установленная версия Windows</small><b id="upd-current">—</b></div><div><small>Последняя версия Windows</small><b id="upd-latest">—</b></div></div>
+                        <div class="wk-tiles"><div><small>Версия веб-приложения</small><b class="app-ver">2.23.5</b></div><div><small>Установленная версия Windows</small><b id="upd-current">—</b></div><div><small>Последняя версия Windows</small><b id="upd-latest">—</b></div></div>
                         <p id="upd-status" class="hint" role="status">Проверка доступности...</p>
                         <div class="btn-group"><button type="button" class="btn" id="upd-check">Проверить версию</button><button type="button" class="btn btn-primary" id="upd-cloud">Обновить из облака</button><button type="button" class="btn" id="upd-manual">Выбрать файл EXE</button></div>
                         <p class="hint">Обновление Windows выполняется поверх установленной программы. Файл проверяется по размеру и SHA-256 официального релиза; запуск установщика требует подтверждения. Для ручной проверки нужен интернет. Перед установкой рекомендуется сохранить копию записей; для полной копии, включая локальные медиа, закройте iLife и скопируйте папку %LOCALAPPDATA%\iLife Lite.</p>
@@ -1386,6 +1387,7 @@
                         <p class="hint" style="margin-bottom:16px"><b>Не для коммерческого использования:</b> приложение создано только для личных, некоммерческих целей — его нельзя продавать, сдавать в аренду или использовать в бизнесе. Логотип (папка «iLife ’09») — сторонняя картинка, права на неё принадлежат её владельцам; он используется здесь только в личных целях.</p>
 
                         <div id="changelog" class="changelog">
+                        <div class="cl-version"><h4>2.23.5 <span class="cl-tag">Безопасный откат</span></h4><ul><li>После возврата с тестовой 3.0 видны все финансовые операции, включая старые.</li></ul></div>
                         <div class="cl-version"><h4>2.23.4 <span class="cl-tag">Сохранность записей</span></h4><ul><li>Запись, добавленная во время синхронизации, больше не исчезает.</li><li>Если два устройства сохраняют данные одновременно, остаются записи обоих.</li><li>Повреждённый снимок в облаке больше не затирается: iLife сообщит об ошибке, записи на устройстве останутся.</li></ul></div>
                         <div class="cl-version"><h4>2.23.1 <span class="cl-tag">Синхронизация идей</span></h4><ul><li>Папки проектов, включая пустые, передаются в подключённый личный мост ChatGPT. Ручное обновление отправляет свежий снимок и проверяет подтверждение сервера.</li></ul></div>
                         <div class="cl-version"><h4>2.23.0 <span class="cl-tag">Компактные панели</span></h4><ul><li>Папки проектов идей: создание, перенос, поиск и синхронизация.</li><li>Компактные рабочие пространства для широких экранов: кино, финансы, календарь, дневники, здоровье, проекты, заметки и настройки.</li><li>На телефоне сохраняется привычная компоновка. Данные, профили и облачные коллекции не меняются.</li></ul></div>
