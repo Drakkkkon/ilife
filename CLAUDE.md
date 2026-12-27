@@ -46,7 +46,7 @@
 - Android: решения о показе — в `Plan.java`, тест `android/test/run.sh`. Расписание передаётся из `cloudLocalChanged` (`nativeChanged`), не таймером.
 - `health2` выключена по умолчанию: `ILIFE_HEALTH2=on` на сервере и `bridge_health2` в приложении.
 - 2.23.5 — сборка 2 (`fix/2.23.5-rollback-storage`), показывает `#il3-note`; прежняя под меткой `v2.23.5-build1`.
-- Проверки: `tools/ui-test/safety.cjs`, `audit.cjs`, `export.cjs`, `tools/sync-test/upgrade.cjs`, `server/test/attack.test.mjs`, `tools/ai-bench/Zamer_II.ps1`, `windows-lite/qa/Proverka_Windows.ps1`.
+- Проверки: `tools/ui-test/safety.cjs`, `audit.cjs`, `export.cjs`, `tools/sync-test/upgrade.cjs`, `server/test/attack.test.mjs`, `tools/ai-bench/Zamer_II.ps1`, `windows-lite/qa/Proverka_Windows11.ps1`.
 
 ## 3.0.0-rc.2
 - Облако закрывается наглухо: нет доступа к `apps/ilife3` или не обновился `ilife3_data.json` — в общие `apps/ilife` и `ilife_data.json` тоже ничего не пишется, чужое только читается (`readOnlyStep`, порядок в `runCloudSync`). Не возвращать прежнее «работаем как раньше».
@@ -77,3 +77,5 @@
 - `.github/workflows/windows-desktop.yml` только собирает и по ручному запуску делает черновик (`tools/draft-release.sh`: существующие черновик, выпуск и метку не трогает; проверка — `tools/release-test/draft.sh`). Публикует владелец.
 - Установщик меняет программу только переименованием из `update-new`, любой сбой обратим. Коды и порядок — `docs/release/KODY_USTANOVSHCHIKA.md`; после правки `installer.nsi` обязательно `tools/shell-test/setup.sh` с третьим файлом (`--qa`).
 - Документы выпуска — `docs/release/`. Android после 3.0.0: возврат 30010, следующая версия 30100.
+- Мост ChatGPT, plan5 (проекты, подписки, изменение дел и идей): контракт и предпросмотр — `src/js/bridge-schema.js` (`plan5Kinds`, `needs`, `preview`), запись — `bridge-adapter.js`, сервер — `server/index.mjs`, тесты — `server/test/plan5.test.mjs`, `tools/ui-test/plan5.cjs`. Новые операции всегда ждут владельца.
+- Установщик: суммы SHA-256 — `windows-lite/sums.nsh` (Windows CNG через модуль System из NSIS). Список NewItems и шаги с `Tick` проверяются `tools/shell-test/kill.sh`.

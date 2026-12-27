@@ -15,7 +15,7 @@ try {
   Write-Host "  Подписываем: $(Split-Path $Apk -Leaf)"
   # прежний APK: сертификат сверяется и с ним, а не только с записанной суммой
   if (-not $Old -and -not $Auto) { Write-Host '  Выберите любой прежний APK iLife, который стоит на телефоне (например, iLife_v3.0.0-rc.2_29904.apk). «Отмена» — сверить только с записанным отпечатком.'; $Old = Pick 'Прежний подписанный APK iLife' 'APK (*.apk)|*.apk' (Join-Path $env:USERPROFILE 'Downloads') }
-  if ($Old) { $was = Certs $Old; if (-not $ok -or $was.Count -ne 1) { Stop-With 'у выбранного прежнего APK нет верной подписи.' }; if ($was[0] -ne $Expect) { Stop-With "у выбранного APK другой сертификат: $($was[0]). Это не прежняя iLife." }; Write-Host '  Прежний APK: сертификат iLife подтверждён' }
+  if ($Old) { $was = @(Certs $Old); if (-not $ok -or $was.Count -ne 1) { Stop-With 'у выбранного прежнего APK нет верной подписи.' }; if ($was[0] -ne $Expect) { Stop-With "у выбранного APK другой сертификат: $($was[0]). Это не прежняя iLife." }; Write-Host '  Прежний APK: сертификат iLife подтверждён' }
   if (-not $Key) { Write-Host '  Выберите файл ключа (.jks, .keystore, .p12) или архив с ним (iLife_signing_key_PRIVATE.zip)'; $Key = Pick 'Ключ подписи iLife' 'Ключ или архив|*.jks;*.keystore;*.p12;*.pfx;*.zip|Все файлы|*.*' (Join-Path $env:USERPROFILE 'Downloads') }
   if (-not $Key) { Stop-With 'ключ не выбран.' }
   $use = $Key
@@ -27,7 +27,7 @@ try {
   Write-Host "`n  Сейчас apksigner спросит пароль ключа. Введите его и нажмите Enter: символы на экране не видны.`n" -ForegroundColor Cyan
   $ErrorActionPreference = 'Continue'; & $java -jar $jar sign --v4-signing-enabled false --ks $use --ks-key-alias $Alias --out $out $Apk; $code = $LASTEXITCODE; $ErrorActionPreference = 'Stop'
   if ($code -ne 0 -or -not (Test-Path $out)) { if (Test-Path $out) { Remove-Item -LiteralPath $out }; Stop-With 'подпись не поставлена: неверный пароль или не тот ключ. Файл не создан.' }
-  $now = Certs $out
+  $now = @(Certs $out)
   if (-not $ok -or $now.Count -ne 1 -or $now[0] -ne $Expect) { Move-Item -LiteralPath $out ($out + '.NE_USTANAVLIVAT'); Stop-With "сертификат НЕ совпал с прежними версиями: $($now -join ', '). Этот APK не встанет поверх вашей iLife. Файл переименован в .NE_USTANAVLIVAT, не ставьте его." }
   $sum = (Get-FileHash $out -Algorithm SHA256).Hash.ToLower(); $size = (Get-Item $out).Length
   "iLife для Android`r`nФайл: $(Split-Path $out -Leaf)`r`nРазмер: $size`r`nSHA-256: $sum`r`nСертификат SHA-256: $($now[0])`r`nСовпал с прежними версиями: да$(if ($Old) { ", сверено с $(Split-Path $Old -Leaf)" })`r`nНеподписанный исходник SHA-256: $((Get-FileHash $Apk -Algorithm SHA256).Hash.ToLower())`r`nДата: $(Get-Date -Format 'dd.MM.yyyy HH:mm')" | Set-Content (Join-Path $here 'Otchet_podpis.txt') -Encoding UTF8

@@ -7,7 +7,7 @@
 - Установщик: копии (`previous`, для той же версии `reinstall`) → новая версия в `update-new` → замена переименованием → готово. Коды 0, 2, 3, 4, 5 — `docs/release/KODY_USTANOVSHCHIKA.md`. Новый файл верхнего уровня добавить в `NewItems` в `installer.nsi`: иначе сборка остановится.
 - Сборка: `dotnet publish windows-lite/ILifeLite.csproj -c Release -o windows-lite/out` → `node tools/release.cjs stage windows-lite/out` → `node windows-lite/make-installer.cjs windows-lite/out` → `node tools/release.cjs manifest windows-lite/dist/iLife_Desktop_Setup_v3.0.0.exe`.
 - Проверочный установщик с вызываемыми отказами: `make-installer.cjs <папка> --qa`, никому не передавать.
-- Проверки: `tools/shell-test/setup.sh`, `tools/shell-test/worker.cjs`; на GitHub — `qa/Proverka_Sborki.ps1`.
+- Проверки: `tools/shell-test/setup.sh`, `kill.sh` (обрыв на каждом шаге), `worker.cjs`; на GitHub и у владельца — `qa/Proverka_Windows11.ps1`.
 
 ## 2.19.0 — Windows 11 x64
 
@@ -42,4 +42,4 @@ Settings → Updates: installed/latest Windows version, cloud download and manua
 - Автозапуск: в 2.99.2 имя записи в реестре было неверным (`${RUNNAME}`), при обновлении автозапуск выключался. Исправлено, лишняя запись убирается.
 - Размер окна учитывает масштаб экрана. После сбоя WebView2 страница открывается заново. В трее iLife просит Edge вернуть лишнюю память.
 - Проверочная сборка объявляет `window.__ILIFE_TEST__`: её записи в аккаунте и на Google Диске лежат отдельно от настоящих. При удалении можно стереть и её записи.
-- `qa/Proverka_Windows.cmd` — проверка на настоящем Windows 11: установка, обновление, возврат, удаление, память и процессор.
+- `qa/ZAPUSTIT_PROVERKU.cmd` — все проверки на настоящей Windows во временной учётной записи; `qa/PROVERKA_OBLAKA.cmd` — Firebase и Google Диск на тестовом аккаунте.

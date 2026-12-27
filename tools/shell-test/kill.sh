@@ -29,7 +29,7 @@ else
     is "обрыв $n: записи" "$(tree "$D/WebView2")" "$data"; run "$NEW" /S; c=$?; good "обрыв $n, затем установка"
     reset; run "$QA" /S /QAkill=$n; run "$QA" /S /QAlate; c=$?
     # после последнего переименования новая версия уже стоит: отказ повторной установки оставляет её
-    if [ $MODE = upgrade ] && [ $c = 4 ] && [ "$(ver)" = 3.0.0 ]; then is "обрыв $n после завершения: программа 3.0.0" "$(rm -f "$P/мой файл.txt"; tree "$P")" "$fresh"; late=$((${late:-0}+1)); else kept "обрыв $n, затем отказ"; fi
+    if [ $MODE != same ] && [ $c = 4 ] && [ "$(ver)" = 3.0.0 ]; then is "обрыв $n после завершения: программа 3.0.0" "$(rm -f "$P/мой файл.txt"; tree "$P")" "$fresh"; late=$((${late:-0}+1)); else kept "обрыв $n, затем отказ"; fi
   done
 fi
 run wineboot -k; kill $X; rm -rf "$W"; echo "$MODE: шагов с обрывом $steps${late:+, из них после завершения замены $late}. Итого $ok из $((ok+bad))"; [ $bad = 0 ]

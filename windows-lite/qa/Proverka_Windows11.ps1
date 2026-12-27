@@ -44,8 +44,8 @@ if ($Stage -eq 'Admin') {
     if (Test-Path "${drive}:\") { icacls "${drive}:\" /grant "${user}:(OI)(CI)F" | Out-Null } else { $drive = ''; Say '      маленький диск создать не удалось: проверка нехватки места будет пропущена' }
     $log = Join-Path $root 'out\test.txt'; $cred = New-Object Management.Automation.PSCredential("$env:COMPUTERNAME\$user", $sec)
     $a = "-NoProfile -ExecutionPolicy Bypass -File `"$root\Proverka_Windows11.ps1`" -Stage Test -Work `"$root`" -Small `"$drive`" -Out `"$log`" -KillStep $KillStep -Runs $Runs"
-    $p = Start-Process powershell -ArgumentList $a -Credential $cred -LoadUserProfile -WorkingDirectory $root -PassThru; $h = $p.Handle; if (-not $p.WaitForExit(75 * 60000)) { Say 'СБОЙ  проверка не уложилась в 75 минут' }
-    if (Test-Path $log) { [IO.File]::AppendAllText($Out, [IO.File]::ReadAllText($log, [Text.Encoding]::UTF8), [Text.Encoding]::UTF8) } else { Say "СБОЙ  проверка в отдельной учётной записи не запустилась (код $($p.ExitCode))" }
+    $p = Start-Process powershell -ArgumentList $a -Credential $cred -LoadUserProfile -WorkingDirectory $root -PassThru; $h = $p.Handle; if (-not $p.WaitForExit(75 * 60000)) { Say 'СБОЙ  проверка не уложилась в 75 минут' }; $code = $p.ExitCode
+    if (Test-Path $log) { [IO.File]::AppendAllText($Out, [IO.File]::ReadAllText($log, [Text.Encoding]::UTF8), [Text.Encoding]::UTF8); if ($code) { Say "СБОЙ  проверка в отдельной учётной записи прервана, код $code" } } else { Say "СБОЙ  проверка в отдельной учётной записи не запустилась (код $($p.ExitCode))" }
     Copy-Item (Join-Path $root 'out\*') (Split-Path $Out) -Exclude 'test.txt' -ErrorAction SilentlyContinue
   } catch { Say "СБОЙ  подготовка: $($_.Exception.Message)" }
   finally {
@@ -180,4 +180,4 @@ Part '11. Проверочная «iLife 3.0 Test»: два отдельных �
   [void](Js $a "ideas.push({id:'только1',text:'x',createdAt:1,files:[]});saveIdeas()"); Check 'записи двух устройств не смешиваются' (-not (Js $b "return ideas.some(i=>i.id==='только1')")); PageClose $a; PageClose $b; AppStop $te -Hard; Check 'рабочая программа рядом не изменилась' ((Tree $dir) -eq $main); Check 'удаление, код 0' ((Setup (Join-Path $td 'Uninstall.exe') "/S _?=$td") -eq 0)
 }
 ConvertTo-Json ([ordered]@{ os = (Get-CimInstance Win32_OperatingSystem).Caption; build = [Environment]::OSVersion.Version.ToString(); passed = $script:Good; failed = $script:Bad; measures = $script:Num }) -Depth 6 | Set-Content (Join-Path (Split-Path $Out) 'Otchet_Windows11_zamery.json') -Encoding UTF8
-Say ''; Say 'Проверки закончены'
+Say ''; Say 'Проверки закончены'; exit 0
