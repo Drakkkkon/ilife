@@ -54,8 +54,8 @@ const part = async (n, f) => { say('\n' + n); try { await f(); } catch (e) { bad
   });
   await part('4. Перезагрузка', async () => {
     start(); await page(); await remind('Проверка после перезагрузки', 7); ash('input keyevent HOME'); await sleep(2000); sh('reboot'); await sleep(8000); sh('wait-for-device');
-    A(await until(() => ash('getprop sys.boot_completed') === '1', 300) >= 0, 'эмулятор перезагрузился'); await sleep(15000); ash('input keyevent 82');
-    A(ash('dumpsys alarm').includes(PKG), 'будильник восстановлен после загрузки, iLife не открывали'); const n = await until(() => shown('Проверка после перезагрузки'), 540); A(n >= 0, 'напоминание пришло после перезагрузки, секунд ожидания', n);
+    A(await until(() => ash('getprop sys.boot_completed') === '1', 300) >= 0, 'эмулятор перезагрузился'); await sleep(5000); ash('input keyevent 82');
+    const back = await until(() => ash('dumpsys alarm').includes(PKG), 180); A(back >= 0, 'будильник восстановлен после загрузки, iLife не открывали; секунд ожидания', back); const n = await until(() => shown('Проверка после перезагрузки'), 540); A(n >= 0, 'напоминание пришло после перезагрузки, секунд ожидания', n);
   });
   await part('5. Виджет', async () => {
     A(ash('dumpsys appwidget').includes('MoneyWidget'), 'виджет iMoney есть в списке Android'); start(); await page();
