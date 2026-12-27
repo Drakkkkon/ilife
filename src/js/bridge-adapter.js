@@ -2,6 +2,10 @@
 // Чистые функции преобразуют проверенную команду в одну изменённую коллекцию iLife.
 (function(root) {
     const S = typeof module==='object'&&module.exports ? require('./bridge-schema.js') : root.ILBridgeSchema;
+    const M = typeof module==='object'&&module.exports ? require('./imoney-core.js') : root.ILMoney;
+    const L = typeof module==='object'&&module.exports ? require('./life-core.js') : root.ILLife;
+    const I = () => typeof module==='object'&&module.exports ? require('./money-import.js') : root.ILImport;
+    const U = () => typeof module==='object'&&module.exports ? require('./subs-core.js') : root.ILSubs;
     const list=(s,k)=>Array.isArray(s[k])?s[k]:[];
     const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const norm=s=>String(s||'').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
@@ -15,10 +19,28 @@
         let key, a; const use=k=>{key=k;a=clone(list(s,k));};
         const exists=()=>a.some(x=>x.id===id||(x.bridgeOps||[]).includes(id)||(x.bridgeEntries||[]).some(e=>e.id===id));
         const edit=(rid,kind)=>{const x=a.find(x=>x.id===rid&&(!kind||x.kind===kind));if(!x)throw Error('Карточка не найдена');return x;};
+        // запись не менялась с тех пор, как её прочитал ChatGPT
+        const fresh=x=>{if(x.deletedAt)throw Error('Карточка уже удалена');if((Number(x.updatedAt)||0)!==d.base_updated_at)throw Error('Карточка изменилась после запроса. Попросите ChatGPT прочитать её заново');return x;};
+        const projectOf=pid=>{const p=list(s,'extra').find(x=>x.id===pid&&x.kind==='project'&&!x.deletedAt);if(!p)throw Error('Проект не найден');return p;};
+        const today=day(now);
         const touch=x=>{x.bridgeOps=[...new Set([...(x.bridgeOps||[]),id])];x.updatedAt=Math.max(now,(Number(x.updatedAt)||0)+1);};
         switch(op.kind){
         case 'diary_append': {use('diary');if(exists())break;let e=a.find(x=>x.date===d.date);if(!e){e={...base,id:'dy'+d.date,date:d.date,html:'',text:'',files:[]};a.push(e);}e.bridgeEntries=[...(e.bridgeEntries||[]),{id,text:d.text,at:now}];e.html=(e.html||'')+'<p>'+escape(d.text).replace(/\r\n|\r|\n/g,'<br>')+'</p>';e.text=((e.text||'')+'\n'+d.text).slice(0,20000);touch(e);break;}
-        case 'finance_add': {use('extra');if(exists())break;if(d.date>day(now))throw Error('Дата операции в будущем');a.push({...base,kind:'finance_tx',date:d.date,time:d.time||'',type:d.type,amountMinor:d.amount_minor,currency:'KZT',category:d.category,note:(d.note||'').slice(0,2000)});break;}
+        case 'finance_add': {use('extra');if(exists())break;if(d.date>day(now))throw Error('Дата операции в будущем');a.push({...base,kind:'finance_tx',date:d.date,time:d.time||'',type:d.type,amountMinor:d.amount_minor,currency:'KZT',category:d.category,note:(d.note||'').slice(0,2000),...(d.subcategory?{subcategory:d.subcategory}:{}),...(d.shop?{shop:d.shop}:{}),...(d.account_id&&a.some(x=>x.kind==='fin_account'&&x.id===d.account_id)?{accountId:d.account_id}:{}),...(d.item?{items:[M.item({name:d.item,qty:d.qty||1,unit:d.unit,totalMinor:d.amount_minor})]}:{})});break;}
+        case 'finance_update': case 'finance_delete': {
+            use('extra');if(exists())break;const e=edit(d.id,'finance_tx');
+            if(e.deletedAt)throw Error('Операция уже удалена');
+            // подтверждение относится к той версии записи, которую видел ChatGPT
+            if((Number(e.updatedAt)||0)!==d.base_updated_at)throw Error('Операция изменилась после запроса. Попросите ChatGPT прочитать её заново');
+            if(op.kind==='finance_delete')e.deletedAt=now;
+            else{
+                if(d.date&&d.date>day(now))throw Error('Дата операции в будущем');
+                if(d.amount_minor!==undefined&&(e.items||[]).length)throw Error('В операции есть позиции чека. Измените сумму в iLife');
+                for(const [from,to] of [['date','date'],['time','time'],['amount_minor','amountMinor'],['category','category'],['subcategory','subcategory'],['shop','shop'],['note','note']])if(d[from]!==undefined)e[to]=d[from];
+            }
+            touch(e);break;
+        }
+        case 'day_card_set':{use('extra');if(exists())break;let e=a.find(x=>x.id==='dc'+d.date);if(!e){e={...base,id:'dc'+d.date,kind:'daycard',date:d.date};a.push(e);}if(d.goal1||d.goal2||d.goal3)e.goals=[d.goal1,d.goal2,d.goal3].filter(Boolean);if(d.note!==undefined)e.note=d.note;touch(e);break;}
         case 'mood_add': {use('meds');if(exists())break;a.push({...base,kind:'mood_event',date:d.date,time:d.time,mood:d.mood,note:d.note||'',...(d.score===undefined?{}:{score:d.score})});let e=a.find(x=>x.kind==='mood'&&x.date===d.date);if(!e){e={...base,id:'mood'+d.date,kind:'mood',date:d.date,mood:'',color:'',note:''};a.push(e);}if(!e.bridgeMoodTime||d.time>=e.bridgeMoodTime){e.mood=d.mood;e.color='';e.bridgeMoodTime=d.time;}if(d.note)e.note=[e.note,d.time+' — '+d.note].filter(Boolean).join('\n');touch(e);break;}
         case 'medication_taken': {use('meds');if(exists())break;const e=edit(d.id,'plan');if(d.date>day(now)||!active(e,d.date)||!(e.times||[]).includes(d.time))throw Error('Нет такого запланированного приёма');e.taken=e.taken||{};e.taken[d.date]=[...new Set([...(e.taken[d.date]||[]),d.time])].sort();touch(e);break;}
         case 'prescription_note':use('meds');if(!exists())a.unshift({...base,kind:'rx',type:'recipe',date:d.date,title:d.title,doctor:d.doctor||'',note:d.note,files:[],bridgeTextOnly:true});break;
@@ -35,6 +57,15 @@
         case 'work_log':{use('dayplan');if(exists())break;const r=edit(d.id,'rate');if(d.date>day(now))throw Error('Дата в будущем');a.push({...base,kind:'log',date:d.date,rateId:r.id,name:r.name,per:r.per,unit:r.per==='hour'?'ч':r.unit,price:+r.price||0,qty:d.qty,note:d.note||''});break;}
         case 'script_add':use('scripts');if(!exists())a.unshift({...base,title:d.title,kind:'film',status:'idea',logline:d.text.slice(0,300),genre:'',theme:'',els:[],chars:{},beats:[],notes:d.text});break;
         case 'dnd_add':use('dnd');if(!exists())a.unshift({...base,title:d.title,system:'ДНД',status:'idea',desc:d.text,hue:210,source:'created',files:{},board:{items:[],grid:24,snap:true},plot:{items:[]},chars:[]});break;
+        case 'project_idea_add':{use('ideas');if(exists())break;const p=projectOf(d.project_id);if(!cleanProject(p.folder))throw Error('У проекта нет папки идей. Укажите её в карточке проекта');a.unshift({...base,text:d.text,project:cleanProject(p.folder),...(d.state&&d.state!=='idea'?{state:d.state}:{}),tags:[...new Set((d.text.match(/#[\p{L}\p{N}_]+/gu)||[]).map(x=>x.slice(1).toLowerCase()))],files:[],track:null});break;}
+        case 'project_update':{use('extra');if(exists())break;const e=fresh(edit(d.id,'project')),log=[];if(d.status)e.status=d.status;if(d.progress!==undefined)e.progress=d.progress;if(d.version&&d.version!==e.version){e.version=d.version;log.push({d:today,v:d.version,t:'Новая версия'});}if(d.note)log.push({d:today,v:e.version||'',t:d.note.slice(0,2000)});if(log.length)e.log=(e.log||[]).concat(log).slice(-300);touch(e);break;}
+        case 'idea_update':{use('ideas');if(exists())break;const e=fresh(edit(d.id));if(d.folder!==undefined){const to=projectNames(s).find(n=>norm(n)===norm(d.folder));if(!to)throw Error('Такой папки идей нет');e.project=to;}if(d.state!==undefined){if(d.state==='idea')delete e.state;else e.state=d.state;}if(d.archived!==undefined){if(d.archived)e.archived=true;else delete e.archived;}touch(e);break;}
+        case 'task_update':{use('dayplan');if(exists())break;const e=fresh(edit(d.id,'task'));if((d.date||d.time)&&!['once','someday'].includes(e.mode))throw Error('Это повторяющееся дело. Дату и время измените в iLife');if(d.text!==undefined)e.text=d.text;if(d.note!==undefined)e.note=d.note;if(d.date){e.mode='once';e.date=e.from=e.to=d.date;}if(d.time){if(!e.date)throw Error('Для времени нужна дата');e.times=[d.time];e.notify=true;}if(d.project_id){const p=projectOf(d.project_id);e.projectRef=p.block?{game:p.block.game,block:p.block.id,project:p.id}:{project:p.id};}touch(e);break;}
+        case 'subscription_add':{use('extra');if(exists())break;if(a.some(x=>x.kind==='fin_sub'&&!x.deletedAt&&x.status==='active'&&(x.flow||'sub')==='sub'&&norm(x.name)===norm(d.name)&&x.currency===d.currency&&x.amountMinor===d.amount_minor))throw Error('Такая подписка уже есть');const hit=U()?.match(d.name);a.push({...base,kind:'fin_sub',name:d.name.trim(),amountMinor:d.amount_minor,currency:d.currency,period:d.period,next:d.next,anchor:d.next,status:'active',remind:d.remind_days===undefined?1:d.remind_days,category:'Подписки',...(d.note?{note:d.note.slice(0,2000)}:{}),...(hit?{catalogId:hit.id}:{})});break;}
+        case 'subscription_update':{use('extra');if(exists())break;const at=a.findIndex(x=>x.id===d.id&&x.kind==='fin_sub');if(at<0)throw Error('Подписка не найдена');fresh(a[at]);let e=d.amount_minor===undefined?a[at]:I().withPrice(a[at],d.amount_minor,today);if(d.note!==undefined)e.note=d.note.slice(0,2000);if(d.status&&d.status!==e.status){if(d.status==='cancelled')e.cancelledAt=today;else{delete e.cancelledAt;if(d.status==='active'&&!d.next)e.next=I().roll(e,today);}e.status=d.status;}if(d.next&&d.next!==e.next){e.next=d.next;e.anchor=d.next;}a[at]=e;touch(e);break;}
+        case 'subscription_paid':{use('extra');if(exists())break;const e=edit(d.id,'fin_sub');if(e.deletedAt)throw Error('Подписка удалена');const txId='sp_'+e.id+'_'+d.due,tx=M.live(a);if(d.date>today)throw Error('Эта дата ещё не наступила');if(a.some(x=>x.id===txId)||tx.some(x=>x.subId===e.id&&x.date===d.date))throw Error('Оплата за этот срок уже записана');if(e.next!==d.due)throw Error('Срок оплаты в iLife другой. Попросите ChatGPT прочитать подписку заново');
+            const sum=d.amount_minor!==undefined?d.amount_minor:e.currency==='KZT'?e.amountMinor:0;if(!sum)throw Error('Для валютной подписки нужна сумма в тенге');if(I().paidAlready(e,d.date,sum,tx))throw Error('Похожее списание уже записано. Привяжите его к подписке в iLife');
+            a.push({...base,id:txId,kind:'finance_tx',type:e.flow==='income'?'income':'expense',date:d.date,time:'',amountMinor:sum,currency:'KZT',category:e.category||'Подписки',note:e.name,subId:e.id,...(e.currency==='KZT'?{}:{original:{currency:e.currency,amount:e.amountMinor/100}})});e.next=M.nextPay(e);touch(e);break;}
         case 'dnd_plot_patch': {
             use('dnd');if(exists())break;
             const g=edit(d.game_id);g.plot=g.plot||{items:[]};if(!Array.isArray(g.plot.items))throw Error('Повреждённая доска');
@@ -70,16 +101,51 @@
         }
         return [...names.values()];
     }
+    // проект дела: прямая связь или общий блок карты
+    const projectOfTask=(projects,t)=>{const r=t.projectRef;if(!r)return '';const p=projects.find(x=>x.id===r.project||x.block&&x.block.game===r.game&&x.block.id===r.block);return p?p.id:'';};
+    const taskDone=t=>t.mode==='someday'?!!t.doneAt:((t.done||{})[t.date]||[]).length>=Math.max(1,(t.times||[]).length);
     const pick=(r,fields)=>Object.fromEntries(fields.filter(k=>r[k]!==undefined&&r[k]!==null).map(k=>[k,r[k]]));
-    function projection(s,grants){const out={};const add=(sec,rows)=>{if(grants[sec]?.read)out[sec]=rows;};const f=(k,fields,filter=()=>true)=>list(s,k).filter(filter).map(r=>pick(r,['id','createdAt','updatedAt',...fields]));
+    // 3.0: сводка для ChatGPT вместо полной базы: итоги по месяцам, счета, подписки, цены. Фото и номера чеков не передаются.
+    function financeMeta(s){
+        const extra=list(s,'extra'),of=k=>extra.filter(x=>x&&x.kind===k&&!x.deletedAt),tx=M.live(extra),months=new Map(),products=of('fin_product'),acc=of('fin_account'),bal=M.balances(acc,extra);
+        tx.forEach(r=>{const k=r.date.slice(0,7);if(!months.has(k))months.set(k,[]);months.get(k).push(r);});
+        const seen=new Map(),R=M.resolver(products);tx.forEach(r=>r.type==='expense'&&(r.items||[]).forEach(i=>{const p=i.productId&&R.root(i.productId);if(p&&(!seen.has(p.id)||seen.get(p.id)<r.date))seen.set(p.id,r.date);}));
+        return {accounts:acc.map(a=>({id:a.id,name:a.name,type:a.type,balance_minor:bal.get(a.id)})),
+            categories:[...new Set([...Object.keys(M.CATS),...of('fin_cat').map(c=>c.name),...tx.map(r=>r.category)])].filter(Boolean).slice(0,300),
+            subscriptions:of('fin_sub').filter(x=>x.flow!=='income').map(x=>({id:x.id,name:x.name,amount_minor:x.amountMinor,currency:x.currency,period:x.period,next:x.next,status:x.status})),
+            months:[...months].sort((a,b)=>a[0]<b[0]?1:-1).slice(0,60).map(([month,rows])=>{const t=M.totals(rows);return {month,income_minor:t.income,expense_minor:t.expense,categories:M.byCategory(rows).slice(0,40)};}),
+            prices:[...seen].sort((a,b)=>a[1]<b[1]?1:-1).slice(0,300).map(([id])=>{const h=M.history(id,tx,products),st=M.priceStats(h);return st&&{id,name:R.root(id).name,per:st.per,count:st.count,first_minor:st.first,last_minor:st.last,min_minor:st.min,max_minor:st.max,avg_minor:st.avg,points:h.filter(x=>x.per===st.per).slice(-60).map(x=>({date:x.date,minor:x.perMinor,shop:x.shop}))};}).filter(Boolean)};
+    }
+    function projection(s,grants,caps=[]){const out={},fin3=caps.includes('finance3'),h2=caps.includes('health2'),live=k=>list(s,'extra').filter(r=>r&&r.kind===k&&!r.deletedAt),today=day(Date.now());const add=(sec,rows)=>{if(grants[sec]?.read)out[sec]=rows;};const f=(k,fields,filter=()=>true)=>list(s,k).filter(filter).map(r=>pick(r,['id','createdAt','updatedAt',...fields]));
         add('diary',list(s,'diary').flatMap(r=>[{...pick(r,['id','date','text','createdAt','updatedAt'])},...(r.bridgeEntries||[]).map(e=>({id:e.id,date:r.date,text:e.text,createdAt:e.at,kind:'verbatim'}))]));
         add('mood',f('meds',['kind','date','time','mood','note','score'],r=>['mood','mood_event'].includes(r.kind)));
-        add('meds',list(s,'meds').filter(r=>['plan','rx','order'].includes(r.kind)).map(r=>({...pick(r,['id','kind','date','drug','dose','note','times','taken','from','to','mode','wd','every','title','doctor','clinic','createdAt','updatedAt']),...(r.kind==='order'?{text:[r.diagnosis,r.comment,...(r.drugs||[]).map(d=>[d.name,d.dose,d.how,d.days].filter(Boolean).join(' '))].filter(Boolean).join('\n')}:{} )})));
-        add('finance',f('extra',['kind','date','time','type','amountMinor','currency','category','note'],r=>r.kind==='finance_tx'&&!r.deletedAt));
-        add('tasks',f('dayplan',['kind','text','date','from','to','mode','times','done','note'],r=>r.kind==='task'));
+        const medRow=r=>({...pick(r,['id','kind','date','drug','dose','note','times','taken','from','to','mode','wd','every','title','doctor','clinic','createdAt','updatedAt']),...(r.kind==='order'?{text:[r.diagnosis,r.comment,...(r.drugs||[]).map(d=>[d.name,d.dose,d.how,d.days].filter(Boolean).join(' '))].filter(Boolean).join('\n')}:{} )});
+        // мост 3.0 без одобренной health2: документы врача не отправляются вовсе. Прежний мост (без ttl) получает «Лекарства», как раньше
+        if(!h2)add('meds',list(s,'meds').filter(r=>(caps.includes('ttl')?['plan']:['plan','rx','order']).includes(r.kind)).map(medRow));
+        else{
+            // график и остаток — отдельно от рецептов, диагнозов и назначений; отметки приёма только за 120 дней
+            const plans=list(s,'meds').filter(r=>r.kind==='plan'),from=L.dayAdd(today,-120);
+            add('meds',plans.map(r=>{const m=medRow(r),st=live('med_stock').find(x=>L.norm(x.name)===L.norm(r.drug));if(m.taken)m.taken=Object.fromEntries(Object.entries(m.taken).filter(([d])=>d>=from));if(st){const u=L.stockUntil(st,plans,today);m.left=Math.max(0,u.left/1000);if(u.need)m.days_left=u.days;}return m;}));
+            add('meds_docs',list(s,'meds').filter(r=>['rx','order'].includes(r.kind)).map(medRow));
+            const names=new Map(live('wellness_param').map(p=>[p.id,p.name]));
+            add('wellness',live('wellness').sort((a,b)=>a.date.localeCompare(b.date)).slice(-400).map(r=>({...pick(r,['id','date','note','energy','createdAt','updatedAt']),...(r.sleepQ===undefined?{}:{sleep_quality:r.sleepQ}),...(r.sleepH===undefined?{}:{sleep_hours:r.sleepH}),...(r.params?{text:Object.entries(r.params).map(([k,v])=>(names.get(k)||'параметр')+': '+v).join('; ')}:{})})));
+            add('food',live('food').sort((a,b)=>a.date.localeCompare(b.date)).slice(-1000).map(r=>({...pick(r,['id','date','time','note','createdAt','updatedAt']),kind:r.meal,text:r.meal==='water'?'Вода '+r.ml+' мл':[r.text,r.portion].filter(Boolean).join(', ')})));
+            add('books',live('book').slice(0,2000).map(r=>pick(r,['id','title','author','status','rating','pages','page','year','note','createdAt','updatedAt'])));
+        }
+        // Старый сервер не знает новых полей и типов и отклонил бы весь снимок, поэтому новое уходит только тому, кто сообщил о поддержке
+        add('finance',M.live(list(s,'extra')).filter(r=>fin3||['income','expense'].includes(r.type)).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||''))).slice(-3000).map(r=>({...pick(r,['id','createdAt','updatedAt','kind','date','time','type','amountMinor','currency','category','note',...(fin3?['subcategory','shop']:[])]),...(fin3&&(r.items||[]).length?{items_text:r.items.map(i=>i.name+' × '+i.qtyMilli/1000+' '+i.unit+' = '+(i.totalMinor/100)+' ₸').join('; ').slice(0,4000)}:{})})));
+        if(fin3&&grants.finance?.read)out.finance_meta=financeMeta(s);
+        if(fin3)add('daycard',list(s,'extra').filter(r=>r.kind==='daycard'&&!r.deletedAt).slice(-400).map(r=>({...pick(r,['id','date','note','createdAt','updatedAt']),text:(r.goals||[]).filter(Boolean).join('\n')})));
+        const p5=caps.includes('plan5'),projects=p5?live('project'):[];add('tasks',list(s,'dayplan').filter(r=>r.kind==='task').map(r=>({...pick(r,['id','createdAt','updatedAt','kind','text','date','from','to','mode','times','done','note']),...(p5&&projectOfTask(projects,r)?{project_id:projectOfTask(projects,r)}:{})})));
         add('shopping',f('todos',['name','qty','store','done','price'],r=>r.type==='buy'));
         add('movies',list(s,'movies').map(r=>({...pick(r,['id','title','year','type','status','note','updatedAt']),rating:r.myRating,createdAt:r.addedAt})));
-        add('ideas',list(s,'ideas').map(r=>({...pick(r,['id','createdAt','updatedAt','text','date']),...(cleanProject(r.project)?{category:cleanProject(r.project)}:{})})));if(grants.ideas?.read)out.idea_projects=projectNames(s);add('habits',list(s,'extra').filter(r=>['habit','mark'].includes(r.kind)).map(r=>({...pick(r,['id','kind','name','date','createdAt']),...(r.habit?{source:r.habit}:{})})));
+        add('ideas',list(s,'ideas').map(r=>({...pick(r,['id','createdAt','updatedAt','text','date']),...(cleanProject(r.project)?{category:cleanProject(r.project)}:{}),...(p5?{state:r.state||'idea',...(r.archived?{archived:true}:{})}:{})})));if(grants.ideas?.read)out.idea_projects=projectNames(s);add('habits',list(s,'extra').filter(r=>['habit','mark'].includes(r.kind)).map(r=>({...pick(r,['id','kind','name','date','createdAt']),...(r.habit?{source:r.habit}:{})})));
+        // plan5: без файлов, ссылок на репозитории и счетов — только то, что нужно для работы с карточкой
+        if(p5){
+            const ideasOf=p=>cleanProject(p.folder)?list(s,'ideas').filter(i=>!i.archived&&L.inFolder(cleanProject(i.project),p.folder)):[];
+            add('projects',projects.map(p=>{const t=list(s,'dayplan').filter(r=>r.kind==='task'&&projectOfTask(projects,r)===p.id&&['once','someday'].includes(r.mode)),done=t.filter(taskDone).length;return {...pick(p,['id','name','status','version','createdAt','updatedAt']),...(p.desc?{text:p.desc.slice(0,4000)}:{}),...(cleanProject(p.folder)?{folder:cleanProject(p.folder)}:{}),progress:Number.isFinite(p.progress)?p.progress:t.length?Math.round(done/t.length*100):0,tasks_total:t.length,tasks_done:done,ideas_total:ideasOf(p).length};}));
+            add('subs',live('fin_sub').filter(x=>(x.flow||'sub')==='sub').map(x=>({...pick(x,['id','name','amountMinor','currency','period','status','note','createdAt','updatedAt']),date:x.next})));
+        }
         add('people',list(s,'extra').filter(r=>r.kind==='person').map(r=>({...pick(r,['id','kind','name','date','type','createdAt']),note:r.gifts||''})));
         add('work',f('dayplan',['kind','name','date','qty','price','per','unit','note'],r=>['rate','log'].includes(r.kind)));
         add('scripts',list(s,'scripts').map(r=>({...pick(r,['id','title','status','createdAt','updatedAt']),text:r.notes||r.logline||''})));

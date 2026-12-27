@@ -8,7 +8,7 @@
 // Файл отдаётся так же, как в My Money: нативный мост APK → меню «Поделиться» на телефоне → скачивание.
 // =====================================================================================================
 
-function pdfAccent() { const p = paletteById(settings.theme); return p.dark ? '#6750a4' : p.primary; }
+function pdfAccent() { const p = paletteById(settings.theme); if (p.hub) return HubTree.tokens(Object.assign(HubTree.fresh('light'), { accent: lkNow().accent }), 'ilife', false).ink; return p.dark ? '#6750a4' : p.primary; }
 
 function pdfHeader(pdf, title, subtitle, accent) {
     pdf.rect(pdf.mx, pdf.y, 30, 30, accent, 9);

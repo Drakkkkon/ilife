@@ -10,6 +10,7 @@
 // =====================================================================================================
 
 const PALETTES = [
+    { id: 'hubtree', name: 'Hub Tree', v: 'hubtree', dark: true, skin: 'fluent', font: 'system', hub: true },   // 3.0.0-rc.3: цвета считает js/design.js из выбора владельца (look), см. lkPalette ниже
     { id: 'android', name: 'Лаванда', v: 'violet', dark: false,
       primary: '#6750a4', onPrimary: '#ffffff', primaryContainer: '#eaddff', secondaryContainer: '#e8def8',
       surface: '#fef7ff', surfaceLowest: '#ffffff', surfaceContainer: '#f3edf7', surfaceHigh: '#ece6f0', surfaceHighest: '#e6e0e9',
@@ -54,8 +55,53 @@ const PALETTES = [
 ];
 function paletteById(id) { return PALETTES.find(p => p.id === id) || PALETTES[0]; }
 
+// ---------- Оформление Hub Tree (3.0.0-rc.3) ----------
+// look — выбор владельца: тема, акцент, плотность, размеры, анимации, расписание. Формат общий для всех программ экосистемы (js/design.js).
+// Хранится только на этом устройстве (ilife_look). Повреждённая запись откладывается в ilife_look_broken, iLife открывается с Neon Tangerine.
+const LK_TANGERINE = Object.assign(HubTree.fresh('custom'), { custom: { base: 'dark', bg: '#101011', rail: '#0b0b0c', panel: '#19191b', text: '#f3f3f3', line: '#303033' } });
+let lkTrouble = '';
+const lkCopy = o => JSON.parse(JSON.stringify(o));
+function lkRead() {
+    let raw = null; try { raw = localStorage.getItem('ilife_look'); } catch (e) {}
+    if (raw === null) return lkCopy(LK_TANGERINE);
+    try { return HubTree.clean(JSON.parse(raw))[0]; } catch (e) {
+        try { localStorage.setItem('ilife_look_broken', raw); localStorage.removeItem('ilife_look'); } catch (e2) {}
+        lkTrouble = 'Настройки оформления были повреждены. Они отложены отдельно, включена стандартная тема.';
+        return lkCopy(LK_TANGERINE);
+    }
+}
+let look = lkRead();
+const lkDark = matchMedia('(prefers-color-scheme: dark)');
+// Общая тема: программа для Windows читает её из папки HubTree и передаёт сюда до открытия страницы. Без неё — собственное оформление.
+const lkShared = (() => { try { const v = window.__HUBTREE__; if (!v || !['shared', 'accent'].includes(v.mode)) return null; const t = HubTree.unpack(JSON.stringify(v.theme)); return { mode: v.mode, name: t.name, look: t.look, accent: HubTree.colour(v.accent || '') }; } catch (e) { return null; } })();
+let lkOwn = LS.get('look_own', false) === true;   // «Своё оформление» выбрано в самой iLife поверх общей темы
+function lkNow() {
+    if (!lkShared || lkOwn) return look;
+    const l = lkCopy(lkShared.look); if (lkShared.mode === 'accent') l.accent = lkShared.accent || look.accent || HubTree.DATA.brands.ilife[1]; return l;
+}
+function lkTokens(l) { return HubTree.tokens(l || lkNow(), 'ilife', lkDark.matches); }
+function lkPalette(k) {
+    return { id: 'hubtree', v: 'hubtree', dark: k.dark, skin: 'fluent', font: 'system', hub: true, primary: k.fill, onPrimary: k.onfill, primaryContainer: k.select, secondaryContainer: k.select,
+        surface: k.bg, surfaceLowest: k.rail, surfaceContainer: k.panel, surfaceHigh: k.raised, surfaceHighest: HubTree.mix(k.raised, k.text, .07), onSurface: k.text, onSurfaceVariant: k.dim, outline: k.strong, outlineVariant: k.line,
+        income: k.ok, expense: k.bad, tertiary: k.ink, tertiaryContainer: k.select, onTertiaryContainer: k.ink };
+}
+let lkTimer = 0;
+function lkClock() {   // смена темы по времени: один таймер до ближайшего часа, в промежутке ничего не работает
+    clearTimeout(lkTimer); const s = lkNow().schedule; if (settings.theme !== 'hubtree' || !s.on) return;
+    const d = new Date(); lkTimer = setTimeout(() => { applyTheme('hubtree'); }, (HubTree.until(s, d.getHours() * 60 + d.getMinutes()) * 60 - d.getSeconds() + 1) * 1000);
+}
+function lkHub(k) {
+    const root = document.documentElement; HubTree.apply(k); root.dataset.look = 'hub'; root.dataset.motion = lkNow().motion; root.dataset.density = lkNow().density; root.dataset.width = k.width ? 'own' : 'auto';
+    root.style.setProperty('--md-accent', k.ink); lkClock();
+    if (window.__ILIFE_DESKTOP__ && window.chrome && window.chrome.webview) { try { window.chrome.webview.postMessage('look:' + JSON.stringify({ theme: lkNow().theme, accent: lkNow().accent || HubTree.DATA.brands.ilife[1], bg: k.bg, dark: k.dark })); } catch (e) {} }
+}
+lkDark.addEventListener('change', () => { if (settings.theme === 'hubtree' && lkNow().theme === 'system') applyTheme('hubtree'); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && settings.theme === 'hubtree' && lkNow().schedule.on) applyTheme('hubtree'); });
+
 function applyTheme(id) {
-    const p = paletteById(id); const root = document.documentElement;
+    let p = paletteById(id); const root = document.documentElement;
+    if (p.hub) { const k = lkTokens(); p = lkPalette(k); lkHub(k); }
+    else { delete root.dataset.look; delete root.dataset.motion; delete root.dataset.density; root.style.removeProperty('--md-accent'); root.style.colorScheme = ''; clearTimeout(lkTimer); if (window.__ILIFE_DESKTOP__ && window.chrome && window.chrome.webview) { try { window.chrome.webview.postMessage('look:'); } catch (e) {} } }
     const set = (k, v) => root.style.setProperty(k, v);
     set('--md-primary', p.primary); set('--md-on-primary', p.onPrimary);
     set('--md-primary-container', p.primaryContainer); set('--md-secondary-container', p.secondaryContainer);
@@ -73,6 +119,8 @@ function applyTheme(id) {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', p.surface);
     settings.theme = p.id;
+    if (typeof applyScale === 'function' && lkFont !== lkFontNow()) applyScale();
+    document.dispatchEvent(new CustomEvent('ilife-look'));
 }
 
 // ---------- Шрифты (группа «Android» из My Money) ----------
@@ -110,15 +158,18 @@ function currentScale() {
     const v = settings.scaleMode === 'auto' ? autoScalePercent() : Number(settings.scale);
     return Math.max(SCALE_MIN, Math.min(SCALE_MAX, Number.isFinite(v) ? v : 100));
 }
+var lkFont = 100;   // размер шрифта из оформления Hub Tree; прежние темы его не используют
+function lkFontNow() { return settings.theme === 'hubtree' ? lkTokens().font : 100; }
 function applyScale() {
-    const pct = currentScale();
-    document.documentElement.style.fontSize = (16 * pct / 100) + 'px';
+    const pct = currentScale(); lkFont = lkFontNow();
+    document.documentElement.style.fontSize = (16 * pct / 100 * lkFont / 100) + 'px';
+    document.documentElement.style.setProperty('--ht-fs', settings.theme === 'hubtree' ? pct * lkFont / 10000 : 1);   // надписи, заданные в px, растут вместе с остальными
     applyLayout();
     return pct;
 }
 function applyLayout() {
     const pct = currentScale();
-    const remWidth = window.innerWidth / (16 * pct / 100);
+    const remWidth = window.innerWidth / (16 * pct / 100 * lkFont / 100);
     document.documentElement.dataset.layout = remWidth <= 48 ? 'compact' : 'wide';
     document.documentElement.dataset.menu = settings.menu === 'side' ? 'side' : 'bottom';   // 2.15.0: на телефоне меню боковое (как на ПК) или нижнее
 }
@@ -144,6 +195,11 @@ if (!settings.v215) {
 if(window.__ILIFE_DESKTOP__ && !LS.get('desktop_fluent_initialized',false)){
     settings.theme=matchMedia('(prefers-color-scheme: dark)').matches?'fluent-dark':'fluent-light';
     settings.font='system';LS.set('settings',settings);LS.set('desktop_fluent_initialized',true);
+}
+// 3.0.0-rc.3: один раз включается оформление Hub Tree. Прежняя тема запоминается, вернуть её можно в «Персонализации».
+if (!settings.v3hub) {
+    settings.v3hub = true; settings.theme_before = settings.theme; settings.font_before = settings.font; settings.theme = 'hubtree'; settings.font = 'system';
+    LS.set('settings', settings);
 }
 applyTheme(settings.theme);
 applyFont(settings.font);

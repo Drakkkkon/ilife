@@ -164,12 +164,15 @@ function chatDue(day) {
     medDosesOn(day).forEach(d => { if (d.plan.notify !== false) out.push({ type: 'med', key: d.key, time: d.time, title: 'Пора принять лекарство', line: d.plan.drug + (d.plan.dose ? ' — ' + d.plan.dose : '') + (d.plan.note ? ' (' + d.plan.note + ')' : ''), done: d.taken }); });
     wkItemsOn(day).forEach(d => { if (d.time !== '*' && d.task.notify !== false) out.push({ type: 'plan', key: d.key, time: d.time, title: 'Мой день', line: d.task.text, done: d.done }); });
     if (typeof ppDue === 'function') out.push(...ppDue(day));   // «Люди и даты» (2.13.0)
+    if (typeof lfDue === 'function') out.push(...lfDue(day));   // 3.0: подписки и запас лекарств
     return out;
 }
 function chatItem(type, key) {
     const [id, day, time] = String(key).split('|');
     if (type === 'med') { const p = medById(id); return p ? { line: p.drug + (p.dose ? ' — ' + p.dose : '') + (p.note ? ' (' + p.note + ')' : ''), done: medIsTaken(p, day, time) } : null; }
     if (type === 'plan') { const t = wkById(id); return t ? { line: t.text, done: wkIsDone(t, day, time) } : null; }
+    if (type === 'work') { const r = wkById(id); return r && r.plan ? { line: r.name + ': план ' + wpNum(r.plan) + ' ' + wpUnit(r), done: wpDone(r, day) >= r.plan } : null; }
+    if (type === 'sub' || type === 'stock') { const x = extra.find(e => e.id === id); if (!x) return null; if (x.kind === 'fin_goal') return x.plan ? { line: x.name + ' — ' + imMoney(x.plan.amountMinor), done: x.plan.next !== day } : null; if (type === 'stock') return { line: x.name + ' — проверьте запас', done: x.day !== day }; return { line: x.name + ' — ' + imCur(x.amountMinor, x.currency) + ', ' + fmtDayKey(day, false), done: x.next !== day }; }
     if (type === 'date') { const d = ppDue(day).find(x => x.key === key); return d ? { line: d.line, done: false } : null; }
     const t = wkById('wtm_' + id); return t ? { line: t.text, done: wkAllDone(t) } : null;   // старые напоминания о делах из «Заметок»
 }
@@ -177,7 +180,7 @@ function chatMarkDone(type, keys) {
     let n = 0;
     if (type === 'med') n = medMarkKeys(keys);
     else if (type === 'plan') n = wkMarkKeys(keys);
-    else if (type === 'date') n = 0;
+    else if (type === 'date' || type === 'sub' || type === 'stock' || type === 'work') n = 0;
     else (keys || []).forEach(k => { const t = wkById('wtm_' + String(k).split('|')[0]); if (t && !wkAllDone(t)) { if (t.mode === 'someday') t.doneAt = Date.now(); else wkSlots(t).forEach(tm => wkSetDone(t, t.date, tm, true)); saveDayPlan(); n++; } });
     renderChat();
     return n;
@@ -205,7 +208,7 @@ function chatScan() {
             msg.text = msg.rem.keys.map(k => (chatItem(msg.rem.type, k) || {}).line).filter(Boolean).join('\n');
             changed = true;
             // лекарства и «Мой день» уведомляют сами; для дел со сроком — здесь (в приложении Android это делает само приложение)
-            if ((a.type === 'todo' || a.type === 'date') && !window.iLifeNative && (medNotifyOn() || wkNotifyOn()) && day === today) wkShowNotification((a.type === 'date' ? a.title : 'Дело') + ' · ' + a.time, msg.text, 'ilife-' + id, []);
+            if (['todo', 'date', 'sub', 'stock', 'work'].includes(a.type) && !window.iLifeNative && (medNotifyOn() || wkNotifyOn()) && day === today) wkShowNotification((a.type === 'todo' ? 'Дело' : a.title) + ' · ' + a.time, msg.text, 'ilife-' + id, []);
         });
     });
     const old = todayKey(-3);
@@ -228,9 +231,9 @@ function chatBubble(m) {
         const type = m.rem.type, items = m.rem.keys.map(k => chatItem(type, k)).filter(Boolean);
         const all = items.length && items.every(x => x.done);
         const lines = items.length ? items.map(x => '<li' + (x.done ? ' class="is-done"' : '') + '>' + esc(x.line) + '</li>').join('') : '<li>' + esc(m.text) + '</li>';
-        return '<div class="msg is-in" data-id="' + esc(m.id) + '"><div class="bubble"><b class="msg-h">' + ic(type === 'med' ? 'medication' : type === 'date' ? 'cake' : 'alarm') + esc(m.title) + ' · ' + esc(m.rem.time) + '</b><ul>' + lines + '</ul>' + time + '</div>' +
-            '<div class="msg-acts">' + (type === 'date' ? '' : all ? '<span class="msg-ok">' + ic('check') + (type === 'med' ? 'Принято' : 'Сделано') + '</span>' : items.length ? '<button type="button" class="chip is-on" data-done>' + ic('check') + (type === 'med' ? 'Принял' : 'Сделано') + '</button>' : '') +
-            '<button type="button" class="chip" data-open="' + (type === 'med' ? 'med-schedule' : type === 'plan' ? 'day-cal' : type === 'date' ? 'day-people' : 'todo') + '">Открыть</button></div></div>';
+        return '<div class="msg is-in" data-id="' + esc(m.id) + '"><div class="bubble"><b class="msg-h">' + ic(type === 'med' || type === 'stock' ? 'medication' : type === 'date' ? 'cake' : type === 'sub' ? 'payments' : 'alarm') + esc(m.title) + ' · ' + esc(m.rem.time) + '</b><ul>' + lines + '</ul>' + time + '</div>' +
+            '<div class="msg-acts">' + (['date', 'sub', 'stock', 'work'].includes(type) ? '' : all ? '<span class="msg-ok">' + ic('check') + (type === 'med' ? 'Принято' : 'Сделано') + '</span>' : items.length ? '<button type="button" class="chip is-on" data-done>' + ic('check') + (type === 'med' ? 'Принял' : 'Сделано') + '</button>' : '') +
+            '<button type="button" class="chip" data-open="' + (type === 'med' ? 'med-schedule' : type === 'plan' ? 'day-cal' : type === 'date' ? 'day-people' : type === 'sub' ? 'fin-subs' : type === 'work' ? 'work' : type === 'stock' ? 'med-stock' : 'todo') + '">Открыть</button></div></div>';
     }
     const added = m.added || [];
     let acts;

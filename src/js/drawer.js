@@ -48,5 +48,5 @@
         setOpen(false);
     }
     build();
-    if (settings.fresh215) { delete settings.fresh215; saveSettings(); setTimeout(() => toast('Новый дизайн «Проектор» и боковое меню. Прежние темы — в «Настройках»', { ms: 7000, action: 'Настройки', onAction: () => showTab('settings') }), 1200); }
+    if (settings.fresh215) { delete settings.fresh215; saveSettings(); setTimeout(() => toast('Цвета, размеры и анимации меняются в «Персонализации»', { ms: 7000, action: 'Открыть', onAction: () => showTab('look') }), 1200); }
 })();

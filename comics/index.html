@@ -19,6 +19,7 @@
       for(var k in map){var v=g(map[k]);if(v)r.style.setProperty(k,v)}
       r.style.setProperty('--hard','transparent');
       var f=parent.getComputedStyle(parent.document.body).fontFamily;if(f){r.style.setProperty('--f-body',f);r.style.setProperty('--f-display',f)}
+      if(pd.dataset.look==='hub'){r.dataset.look='hub';r.style.setProperty('--hr',g('--ht-radius'));r.style.setProperty('--ring',g('--ht-ink'))}else{delete r.dataset.look}   /* iLife 3.0.0-rc.3: оформление Hub Tree */
       var dark=pd.dataset.mode==='dark';r.style.colorScheme=dark?'dark':'light';
     }catch(e){}
   };
@@ -469,6 +470,11 @@ html[data-embed="ilife"] #vbar{border-top-color:transparent;background:var(--sur
 
 /* iLife desktop: keep the default cover gallery compact; other views and explicit
    1/3/4-column selections keep their existing layout. */
+html[data-embed="ilife"][data-look="hub"] .brand::before{font-size:16px}
+html[data-embed="ilife"][data-look="hub"] .head h2{font:600 26px/1.2 var(--f-body)}
+html[data-embed="ilife"][data-look="hub"] :is(.btn,.chip,.crumb,.ib,.seg,.sfield,.group,.opt,.tag,.sbar input,.field input,.field select,.field textarea){border-radius:var(--hr)}
+html[data-embed="ilife"][data-look="hub"] :is(.btn,.chip,.crumb,.seg,.sfield,.group,.opt,.cover,.field input,.field select,.field textarea){border-width:1px;box-shadow:none}
+@media (pointer:fine){html[data-embed="ilife"][data-look="hub"] :is(.btn,.chip,.crumb){min-height:32px;height:32px;font-size:13px}}
 @media(min-width:850px){
  html[data-embed="ilife"] .grid.v-covers.cols2{grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:16px}
  html[data-embed="ilife"] .grid.v-covers.cols2 .card{max-width:195px;display:block}

@@ -1,74 +1,101 @@
-name: iLife Windows Desktop
+# iLife для Windows: сборка, проверка и ЧЕРНОВИК выпуска. Публикует черновик только владелец кнопкой на GitHub.
+# Номер версии один — поле version в package.json. Имя файла, метка, SHA-256, размер и update.json получаются из него (tools/release.cjs).
+name: iLife Windows
 on:
   push:
-    branches: [windows-desktop, main, ilife-next-2.20]
-    paths:
-      - 'windows-lite/**'
-      - '.github/workflows/windows-desktop.yml'
+    branches: [main]
+    paths: ['src/**', 'js/**', 'css/**', 'comics/**', 'index.html', 'windows-lite/**', 'tools/release.cjs', 'tools/draft-release.sh', 'package.json', '.github/workflows/windows-desktop.yml']
   workflow_dispatch:
+    inputs:
+      draft:
+        description: 'Создать черновик выпуска (опубликует его владелец)'
+        type: boolean
+        default: false
 permissions:
   contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
+        with: { dotnet-version: '8.0.x' }
       - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Build Windows x64
+        with: { node-version: '22' }
+      - name: Номера версии совпадают, сборка свежая
+        id: version
+        shell: bash
+        run: |
+          npm ci --no-audit --no-fund
+          node build.cjs --check
+          v=$(node tools/release.cjs check)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Расчёты и мост
+        shell: bash
+        run: cd server && npm ci --no-audit --no-fund && node --test test/*.test.mjs
+      - name: Сборка программы
         run: dotnet publish windows-lite/ILifeLite.csproj -c Release -o windows-lite/out
-      - name: Verify updater manifest and SHA-256 rejection
+      - name: Самопроверка программы
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "windows-lite/out/iLifeLite.exe" -ArgumentList "--self-test-updater" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "Updater self-test failed" }
-      - name: Install NSIS
-        shell: pwsh
-        run: choco install nsis --yes --no-progress
-      - name: Create Setup wizard
+          foreach ($t in 'updater','hub-sdk','hub-look','rollback') {
+            $p = Start-Process windows-lite/out/iLifeLite.exe -ArgumentList "--self-test-$t" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Самопроверка $t не пройдена" }
+          }
+      - name: Установщик
         shell: pwsh
         run: |
+          choco install nsis --yes --no-progress
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tools/release.cjs stage windows-lite/out
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:NSISDIR = "${env:ProgramFiles(x86)}\NSIS"
           node windows-lite/make-installer.cjs windows-lite/out
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-FileHash windows-lite/dist/*.exe -Algorithm SHA256
-      - name: Upload installer
-        uses: actions/upload-artifact@v4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node windows-lite/make-installer.cjs windows-lite/out --qa
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Установка, обновление с 2.23.2, отказы и удаление на настоящей Windows
+        shell: pwsh
+        run: |
+          bash tools/make-win-kit.sh kit
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File kit\Proverka_Windows11.ps1 -Auto -KillStep 5 -Runs 3
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Манифест обновления и контрольные суммы
+        shell: bash
+        run: node tools/release.cjs manifest "windows-lite/dist/iLife_Desktop_Setup_v${{ steps.version.outputs.version }}.exe"
+      - uses: actions/upload-artifact@v4
         with:
-          retention-days: 1
-          name: iLife-Desktop-2.23.2-x64
-          path: windows-lite/dist/*.exe
+          name: iLife-Windows-${{ steps.version.outputs.version }}
+          path: |
+            windows-lite/dist/iLife_Desktop_Setup_v${{ steps.version.outputs.version }}.exe
+            windows-lite/dist/update.json
+            windows-lite/dist/SHA256SUMS.txt
+            windows-lite/dist/notes.md
           if-no-files-found: error
-  release:
-    if: github.ref == 'refs/heads/main'
+          retention-days: 7
+  draft:
+    if: github.event_name == 'workflow_dispatch' && inputs.draft && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with:
-          name: iLife-Desktop-2.23.2-x64
-          path: release
-      - name: Publish version and checksum
+        with: { name: 'iLife-Windows-${{ needs.build.outputs.version }}', path: release }
+      - name: Проверка сценария черновика на поддельном GitHub
+        run: bash tools/release-test/draft.sh
+      # Повторный запуск не трогает готовый черновик и выпуск: скрипт ничего не удаляет
+      - name: Черновик выпуска
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          cd release
-          python3 - <<'PY'
-          import hashlib,json,pathlib
-          p=next(pathlib.Path('.').glob('*.exe'))
-          data={'version':'2.23.2','url':'https://github.com/Drakkkkon/ilife/releases/download/v2.23.2/'+p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'size':p.stat().st_size,'notes':'iLife Desktop: new 3D program icon, existing data profile retained.'}
-          pathlib.Path('update.json').write_text(json.dumps(data))
-          PY
-          if gh release view v2.23.2 >/dev/null 2>&1; then
-            echo "Release already exists; use a new version for new binaries."
-            exit 1
-          fi
-          gh release create v2.23.2 *.exe update.json --title 'iLife Desktop 2.23.2' --notes 'Windows x64. New 3D program icon. Existing WebView2 data profile retained.' --target "${GITHUB_SHA}"
+          V: ${{ needs.build.outputs.version }}
+        run: bash tools/draft-release.sh "$V" release

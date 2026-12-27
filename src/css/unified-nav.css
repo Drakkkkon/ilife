@@ -6,7 +6,7 @@ html[data-unified=true] .sidebar #unified-sidebar{display:flex!important;flex:1;
 #unified-sidebar button span{min-width:0;overflow-wrap:anywhere}
 .un-spacer{flex:1;min-height:12px}
 html[data-unified=true] #unified-subnav:not([hidden]){display:flex;gap:5px;align-items:center;overflow-x:auto;scrollbar-width:thin;padding:0 0 12px;flex-shrink:0}
-#unified-subnav button{white-space:nowrap;border:1px solid transparent;background:transparent;color:var(--md-on-variant);padding:7px 11px;border-radius:8px;cursor:pointer;font:inherit;font-size:.82rem}
+#unified-subnav button{white-space:nowrap;border:1px solid transparent;background:transparent;color:var(--md-on-variant);padding:7px 11px;border-radius:var(--ht-r, 8px);cursor:pointer;font:inherit;font-size:.82rem}
 #unified-subnav button.active{border-color:var(--md-outline-variant);background:var(--md-secondary-container);color:var(--md-on-secondary-container);font-weight:600}
 #unified-subnav button:hover{background:var(--md-hover)}
 .un-comics{display:flex;gap:4px;border-left:1px solid var(--md-outline-variant);padding-left:8px}
@@ -23,8 +23,8 @@ html[data-unified=true] #unified-mobile button{grid-column:auto!important;min-wi
 .un-sheet-group>b{display:flex;align-items:center;gap:6px;margin-bottom:8px}
 .un-sheet-group>div{display:flex;gap:5px;flex-wrap:wrap}
 .un-add-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
-.un-add-grid button{border:1px solid var(--md-outline-variant);border-radius:12px;background:var(--md-container);color:var(--md-on-surface);display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 6px;cursor:pointer}
-.un-add-grid .mi{width:25px;height:25px;color:var(--md-primary)}
+.un-add-grid button{border:1px solid var(--md-outline-variant);border-radius:var(--ht-r, 12px);background:var(--md-container);color:var(--md-on-surface);display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 6px;cursor:pointer}
+.un-add-grid .mi{width:25px;height:25px;color:var(--md-accent, var(--md-primary))}
 .un-config-row{display:flex;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid var(--md-outline-variant)}
 .un-config-row label{flex:1;display:flex;align-items:center;gap:8px}
 .un-config-row .btn{min-width:75px;font-size:.75rem;padding:5px}
@@ -36,7 +36,7 @@ html[data-unified=true] #td-body{display:grid;grid-template-columns:repeat(auto-
 .un-projects{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
 .un-project{padding:14px;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
 .un-project>p{white-space:pre-wrap;color:var(--md-on-variant);max-height:9rem;overflow:auto}
-.un-task-link{color:var(--md-primary);background:transparent;border:0;text-align:left;padding:5px 0;cursor:pointer}
+.un-task-link{color:var(--md-accent, var(--md-primary));background:transparent;border:0;text-align:left;padding:5px 0;cursor:pointer}
 .un-calendar-row{display:grid;grid-template-columns:3.5rem 6rem minmax(0,1fr);gap:8px;padding:9px 0;border-bottom:1px solid var(--md-outline-variant);font-size:.83rem}
 .un-calendar-row>span{overflow-wrap:anywhere}
 #un-calendar-filter{max-width:220px}

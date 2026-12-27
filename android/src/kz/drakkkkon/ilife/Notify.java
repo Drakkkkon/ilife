@@ -12,6 +12,7 @@ import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -23,7 +24,6 @@ import org.json.JSONObject;
 final class Notify {
     private static final String CHANNEL = "reminders";
     static final String ALARM = "kz.drakkkkon.ilife.ALARM", DONE = "kz.drakkkkon.ilife.DONE";
-    private static final long LATE = 2 * 3600 * 1000L;
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("notify", Context.MODE_PRIVATE);
@@ -63,35 +63,53 @@ final class Notify {
         }
     }
 
-    /** Показывает наступившее и ставит будильник на следующее. */
-    static synchronized void arm(Context c) {
+    /** Показывает наступившее и ставит будильник на следующее. boot — телефон только что включился. */
+    static void arm(Context c) {
+        arm(c, false);
+    }
+
+    static synchronized void arm(Context c, boolean boot) {
         try {
-            JSONArray list = array(c, "schedule");
-            JSONObject shown = new JSONObject(prefs(c).getString("shown", "{}"));
-            JSONObject keep = new JSONObject();
-            long now = System.currentTimeMillis(), next = 0;
-            for (int i = 0; i < list.length(); i++) {
-                JSONObject r = list.getJSONObject(i);
-                long at = r.getLong("at");
-                String mark = r.getString("id") + "|" + r.getString("body");
-                if (at > now) {
-                    if (next == 0 || at < next) next = at;
-                } else if (at > now - LATE) {
-                    if (!shown.has(mark) && allowed(c)) show(c, r);
-                    if (shown.has(mark) || allowed(c)) keep.put(mark, at);
+            JSONObject was;
+            try {
+                was = new JSONObject(prefs(c).getString("shown", "{}"));
+            } catch (Exception e) {
+                was = new JSONObject();
+            }
+            Plan p = Plan.make(array(c, "schedule"), was, System.currentTimeMillis(), allowed(c), boot);
+            for (JSONObject r : p.show) {
+                try {
+                    show(c, r);
+                } catch (Exception ignored) {
+                    // остальные напоминания важнее
                 }
             }
-            prefs(c).edit().putString("shown", keep.toString()).apply();
+            if (!p.missed.isEmpty()) showMissed(c, p.missed);
+            prefs(c).edit().putString("shown", p.shown.toString()).apply();
             AlarmManager alarms = c.getSystemService(AlarmManager.class);
             PendingIntent pi = PendingIntent.getBroadcast(c, 0, new Intent(c, Alarms.class).setAction(ALARM),
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             alarms.cancel(pi);
-            if (next == 0) return;
-            if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi);
-            else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi);
+            if (p.next == 0) return;
+            if (exact(c)) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, p.next, pi);
+            else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, p.next, pi);
         } catch (Exception ignored) {
             // без будильника напоминание всё равно появится в чате при открытии
         }
+    }
+
+    /** Разрешены ли точные будильники: без них напоминание может опоздать. */
+    static boolean exact(Context c) {
+        return Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager.class).canScheduleExactAlarms();
+    }
+
+    private static void showMissed(Context c, List<JSONObject> list) throws Exception {
+        StringBuilder b = new StringBuilder();
+        for (JSONObject r : list) {
+            if (b.length() > 0) b.append('\n');
+            b.append(r.getString("title")).append(": ").append(r.getString("body").replace('\n', ','));
+        }
+        manager(c).notify(2, builder(c, "Пропущено, пока телефон был выключен", b.toString(), 2).build());
     }
 
     private static void show(Context c, JSONObject r) throws Exception {

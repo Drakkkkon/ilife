@@ -19,3 +19,61 @@
 - Владелец разрешил выгружать в GitHub и в МайМани без отдельных вопросов.
 - Программа для Windows — только `windows-lite/` (iLife Lite: WinForms на .NET Framework 4.8 + Edge WebView2, установщик ~0,4 МБ; Electron убран в 2.16.x, исходники — в истории git). Свой номер версии (2.16.0), не совпадает с номером сайта. Сборка: `dotnet publish -c Release -o out` (нужен .NET SDK 8; на Linux работает, `EnableWindowsTargeting`), затем `node make-installer.cjs out` (makensis из кеша electron-builder или установленный NSIS). Установщик — в ветку `archives` maymani (папка `ilife/`, Git LFS), потом `windows-lite/update.json` (version, url, sha256, size, notes): по нему программа сама предлагает обновление (Ctrl+Shift+U — проверить сразу). Сначала файл, потом update.json. Программа не подписана платным сертификатом; запускалась только на Windows у владельца.
 - Оформление «Проектор»: тонкие линейные иконки — `src/js/icons-line.js` (Lucide, ISC; у каждого значка рядом с залитым Material-вариантом линейный, видимый только при `html[data-skin="projector"]`); форма компонентов — разделы 2 и 5 в `src/css/projector.css`.
+
+## Ветка ilife-3.0-dev (декабрь 2026)
+- **Эту ветку и её сборки в публичный GitHub и в МайМани не выгружать**, пока владелец не разрешит. Место хранения — приватный GitLab владельца (`drakkkkon-mycloud/ilife`) или архив в чат. Общее разрешение на выгрузку выше к ней не относится.
+- Предварительная 3.0.0 от 20.12.2026 (архив `iLife_3.0.0_Release_Candidate.zip`) ещё не найдена. Когда появится, объединять с этой веткой, а не заменять. Поэтому здесь номер `3.0.0-dev.N`, а оболочки имеют номера ниже 3.0.0 (Windows 2.99.x, Android versionCode 299xx).
+- `store.js` — хранение: список `extra` до 1,5 млн символов целиком в localStorage, дальше старые `finance_tx` в IndexedDB `ilife-store`. В `bootstrap` сначала `ILStore.hydrate`, потом всё остальное; порядок не менять. Там же снимки и формат копий (`ILBackup`).
+- `imoney-core.js` — все расчёты денег (целые тиыны, тысячные доли количества), без интерфейса; тесты `server/test/imoney.test.mjs`. Запись — только через `imSave`.
+- `ocr.js` + `assets/ocr/` — Tesseract rus+kaz на устройстве; стенд `tools/ocr-bench/`. Меняя разбор чека, прогонять стенд.
+- `gApply` сливает облачный снимок с текущим состоянием ещё раз: без этого терялись записи, сделанные во время синхронизации. Не убирать.
+- MCP: `permOf(kind)` — право операции (write/edit/delete); новые поля отправлять в снимок только если сервер прислал `caps`, иначе старый мост отклонит весь снимок. Облачный мост `*.chatgpt.site` обновляется отдельно, его исходников здесь нет.
+- `android/build.sh` кладёт сайт внутрь APK; без `KEYSTORE` собирает неподписанный файл. Windows: папка `site/ilife` рядом с exe включает проверочный режим с отдельными данными.
+
+## 3.0.0-dev.2
+- Новые записи — виды внутри списка `extra` (`food, wellness, wellness_param, med_stock, med_skip, idea_rev, link, book, mappos, folder_gone`): 2.23.x передаёт незнакомые виды без изменений, поэтому обе версии можно держать одновременно. Новый вид = добавить в `GS`-поиск, корзину, `full-backup.js` и, если нужен ChatGPT, в `bridge-schema.js`.
+- `life-core.js` — расчёты без интерфейса (остатки, пропуски, дерево папок, ZIP); `life3.js`, `ideas-plus.js`, `imoney-more.js`, `ai-tools.js`, `full-backup.js` — интерфейс.
+- Синхронизация: `tools/sync-test/run.cjs <новая> <2.23.4> <2.23.5>` (эмулятор Firebase на порту 9000, поддельный Диск с историей) — прогонять при любой правке `gdrive.js`, `mm-account.js`, `store.js`.
+- Откат с 3.0: только на 2.23.5 (ветка `fix/2.23.5-rollback-storage`). 2.23.4 и старше не читают IndexedDB, в них не видно старых операций (данные при этом не удаляются).
+- Локальные модели ошибаются: ответ всегда показывать владельцу до записи, направления сумм считает iLife, а не модель (`aiShortBad`, анализ финансов).
+- Мост: `caps` = `perms4, finance3, ttl, health2`; `health2` отделяет `meds_docs` от `meds`. Комплект обновления собирает `tools/make-mcp-kit.sh`.
+- Windows: установщик перед заменой сохраняет прежнюю программу и записи в `<данные>\previous`, откат — `Rollback.cs` (меню в трее). Проверочная 3.0 — `make-installer.cjs <папка> --test <версия>`: своя папка, реестр и данные.
+
+## 3.0.0-rc.1
+- Облако: 3.0 ведёт защищённую копию в соседнем месте — `apps/ilife3` в аккаунте и `iLife/ilife3_data.json` на Диске (`cfg.snapshot.guard`, `gGuardSync`). Прежние `apps/ilife` и `ilife_data.json` — зеркало для 2.23.x, не убирать до конца поддержки отката. У каждой копии своё время последней записи (`sync_guard_at`, `g_sync3_at`), иначе появляются ложные «две версии».
+- Проверочная сборка Windows объявляет `window.__ILIFE_TEST__`: ветки `ilife-test`, `ilife3-test` и папка Диска `iLife Test`.
+- Восстановление (`restoreObject`): снимок → отметка `restore_pending` → замена → проверка `ILBackup.stored()` → снятие отметки. Отметка при запуске = вернуть снимок (`ILBackup.recover`). Новый ключ настроек, который должен попасть в копию, — в `PREFS` (`store.js`); секреты туда не добавлять.
+- Android: решения о показе — в `Plan.java`, тест `android/test/run.sh`. Расписание передаётся из `cloudLocalChanged` (`nativeChanged`), не таймером.
+- `health2` выключена по умолчанию: `ILIFE_HEALTH2=on` на сервере и `bridge_health2` в приложении.
+- 2.23.5 — сборка 2 (`fix/2.23.5-rollback-storage`), показывает `#il3-note`; прежняя под меткой `v2.23.5-build1`.
+- Проверки: `tools/ui-test/safety.cjs`, `audit.cjs`, `export.cjs`, `tools/sync-test/upgrade.cjs`, `server/test/attack.test.mjs`, `tools/ai-bench/Zamer_II.ps1`, `windows-lite/qa/Proverka_Windows.ps1`.
+
+## 3.0.0-rc.2
+- Облако закрывается наглухо: нет доступа к `apps/ilife3` или не обновился `ilife3_data.json` — в общие `apps/ilife` и `ilife_data.json` тоже ничего не пишется, чужое только читается (`readOnlyStep`, порядок в `runCloudSync`). Не возвращать прежнее «работаем как раньше».
+- Google Диск: пробел в истории версий = `lost.unsure` → `drive_unsure`, предупреждение и повторное чтение. Запись на Диск не атомарна, не называть её так.
+- `ilCloudHold` / `ILBackup.holdCheck` — обмен стоит, пока нет снимка перед обновлением или не закончено восстановление.
+- `ILBackup.compare` — сверка снимка с нынешними записями.
+- Правило базы: `firebase/ilife3.rules.json`, проверка `tools/sync-test/rules.cjs`. Печать: `tools/ui-test/print.cjs`.
+- Откат Android: `android/build.sh` с `SITE`, `VCODE=29990`. Стабильная 3.0.0 должна получить versionCode 30000, новый откат — больше неё.
+- Оболочка Windows не менялась: 2.99.3.
+
+## 3.0.0-rc.3 — оформление Hub Tree (ветка ilife-3.0-hubtree)
+- `src/js/design.js` — копия файла из Hub (Classic Studio b22): правила цветов и размеров. Не править здесь, брать новую из Hub.
+- `src/js/theme.js`: тема `hubtree` в `PALETTES` (`hub:true`), выбор владельца — `ilife_look`, готовые значения — переменные `--ht-*` и `html[data-look=hub]`. Прежние темы не меняются: всё новое в `src/css/hubtree.css` под этим признаком.
+- `src/js/nav-tree.js` — дерево слева (компьютер), `src/js/look.js` — страница `#look`. Новую страницу добавлять и в `NT_GROUPS`.
+- Акцентный текст — `var(--md-accent, var(--md-primary))`: на светлом фоне он темнее кнопок. Мелкие размеры в px множатся на `--ht-fs`, скругления — `var(--ht-r, прежнее)`.
+- Один раз при первом запуске включается Neon Tangerine (`settings.v3hub`), прежний выбор лежит в `theme_before`, `font_before`.
+- Windows: `windows-lite/HubLook.cs` читает `%LOCALAPPDATA%\HubTree` и передаёт странице `window.__HUBTREE__`; страница отвечает `look:{…}`. Оболочка 2.99.4.
+- `comics/index.html`: добавлены стили встроенного режима для Hub Tree; их же перенести в topsecret.
+- Обход в другом оформлении: `LOOK='{"theme":"light","size":{"font":130}}' node tools/ui-test/audit.cjs ПК_100`.
+
+## 3.0.0 — рабочий выпуск
+- Номер версии меняется только в `package.json`, затем `node tools/release.cjs sync`, `node build.cjs`, `node tools/release.cjs check`. Описание — в `CHANGELOG.md` (из него берётся `notes`). `windows-lite/update.json` больше нет: манифест делает `release.cjs manifest`.
+- Новые файлы: `src/js/subs-core.js`, `money-import.js` (чистые функции), `imoney-plus.js`, `projects.js`, `work.js`, `src/css/release3.css`. Новые виды в `extra`: `project`, `fin_save`; настройки `im_wall`, `im_color`, `work_ui`, `proj_ui`. Единственный путь записи в `extra` — `imSave`.
+- Номера перенесённых записей считаются из исходных данных: не менять `hash`, иначе повторный перенос создаст копии. Оплата подписки — `sp_<подписка>_<срок>`, одна на срок.
+- `__ILIFE_LOCAL__` — страница открыта из файлов программы: служебный воркер не включать. Воркер 2.x убирает `MainForm.cs`.
+- Виджет Android: `docs/release/VIDZHET.md`; ветка чисел `ilife-widget/1`.
+- Проверки: `server/test/release3.test.mjs`, `tools/ui-test/release3.cjs`, `measure.cjs`, `idle.cjs`, `shots-release.cjs`, `ZAMER=1 tools/sync-test/run.cjs`, `tools/shell-test/`.
+- `.github/workflows/windows-desktop.yml` только собирает и по ручному запуску делает черновик (`tools/draft-release.sh`: существующие черновик, выпуск и метку не трогает; проверка — `tools/release-test/draft.sh`). Публикует владелец.
+- Установщик меняет программу только переименованием из `update-new`, любой сбой обратим. Коды и порядок — `docs/release/KODY_USTANOVSHCHIKA.md`; после правки `installer.nsi` обязательно `tools/shell-test/setup.sh` с третьим файлом (`--qa`).
+- Документы выпуска — `docs/release/`. Android после 3.0.0: возврат 30010, следующая версия 30100.

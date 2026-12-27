@@ -1,0 +1,110 @@
+# Проверка кандидата 3.0.0 на настоящей Windows и на эмуляторах Android. Только ветка proverka-3.0.0.
+# Ничего не публикует: права только на чтение, выпусков, меток и страниц не касается. Бесплатные машины GitHub для открытых репозиториев.
+name: Проверка 3.0.0
+on:
+  push:
+    branches: ['proverka-3.0.0']
+permissions:
+  contents: read
+concurrency:
+  group: proverka
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: old }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '8.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Номера, свежесть сборки, расчёты и мост
+        run: |
+          npm ci --no-audit --no-fund
+          node build.cjs --check
+          node tools/release.cjs check
+          cd server && npm ci --no-audit --no-fund && node --test test/*.test.mjs
+      - name: Программа и установщики Windows
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q nsis
+          dotnet publish windows-lite/ILifeLite.csproj -c Release -o windows-lite/out
+          node tools/release.cjs stage windows-lite/out
+          node windows-lite/make-installer.cjs windows-lite/out --qa
+          node windows-lite/make-installer.cjs windows-lite/out
+          node tools/release.cjs manifest windows-lite/dist/iLife_Desktop_Setup_v3.0.0.exe
+          sh tools/make-win-kit.sh kit/windows
+          mkdir -p kit/vypusk && cp windows-lite/dist/iLife_Desktop_Setup_v3.0.0.exe windows-lite/dist/QA_ne_dlya_vypuska.exe windows-lite/dist/update.json windows-lite/dist/SHA256SUMS.txt kit/vypusk/
+      - name: APK. Без подписи — кандидат; для эмулятора — временный проверочный ключ
+        run: |
+          export SDK_BT=$(ls -d $ANDROID_HOME/build-tools/35* | tail -1) SDK_JAR=$ANDROID_HOME/platforms/android-35/android.jar T=$PWD/kit/android KEYPASS=proverka
+          test -f $SDK_JAR || yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" >/dev/null
+          mkdir -p $T kit/vypusk
+          sh android/build.sh kit/vypusk/iLife_v3.0.0_unsigned.apk
+          SITE=old VCODE=30010 VNAME=2.23.5-otkat sh android/build.sh kit/vypusk/iLife_v2.23.5_otkat_30010_unsigned.apk
+          for k in a b; do keytool -genkeypair -keystore $RUNNER_TEMP/$k.jks -storepass $KEYPASS -keypass $KEYPASS -alias t -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Proverka $k"; done
+          s() { $SDK_BT/apksigner sign --v4-signing-enabled false --ks $RUNNER_TEMP/$1.jks --ks-pass env:KEYPASS --out $T/$2 $3; }
+          s a new.apk kit/vypusk/iLife_v3.0.0_unsigned.apk; s b other.apk kit/vypusk/iLife_v3.0.0_unsigned.apk; s a back.apk kit/vypusk/iLife_v2.23.5_otkat_30010_unsigned.apk
+          (cd old && KEYSTORE=$RUNNER_TEMP/a.jks sh android/build.sh $T/old.apk)
+          ls -la $T kit/vypusk
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-kit, path: kit/windows, retention-days: 3 }
+      - uses: actions/upload-artifact@v4
+        with: { name: android-kit, path: kit/android, retention-days: 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: kandidat, path: kit/vypusk, retention-days: 7 }
+  windows:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, step: 1 }
+          - { os: windows-11-arm, step: 9 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: windows-kit, path: kit }
+      - name: Тот же запуск, что у владельца
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File kit\Proverka_Windows11.ps1 -Auto -KillStep ${{ matrix.step }} -Runs 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'otchet-${{ matrix.os }}', path: 'kit/Otchet_*', retention-days: 7 }
+  android:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 31, target: default }
+          - { api: 34, target: google_apis }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/download-artifact@v4
+        with: { name: android-kit, path: apk }
+      - name: Ускорение эмулятора
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: node tools/android-test/run.cjs apk otchet
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'otchet-android-${{ matrix.api }}', path: otchet, retention-days: 7 }

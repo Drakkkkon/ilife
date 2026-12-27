@@ -11,19 +11,25 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace ILifeLite
 {
-    // Окно с сайтом iLife. Сам сайт открывается из интернета и обновляется сам (после первого запуска он работает и без сети),
-    // данные хранятся в папке %LOCALAPPDATA%\iLife Lite отдельно от браузера.
+    // Окно с iLife. С версии 3.0.0 файлы лежат рядом с программой (site\ilife) и открываются по прежнему адресу
+    // https://drakkkkon.github.io/ilife/, поэтому записи, вход в аккаунт и настройки 2.x остаются на месте.
+    // Данные — в %LOCALAPPDATA%\iLife Lite отдельно от браузера. Проверочная сборка отличается файлом test.flag.
     internal sealed class MainForm : Form
     {
         private readonly string home;
         private readonly string homeOrigin;
         private readonly WebView2 web = new WebView2();
-        private readonly string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "iLife Lite");
+        internal static readonly string LocalSite = FindSite();
+        private static string FindSite() { var p = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "site"); return File.Exists(Path.Combine(p, "ilife", "index.html")) ? p : null; }
+        internal static readonly bool IsTest = Rollback.IsTest;
+        private readonly string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), IsTest ? "iLife 3.0 Test" : "iLife Lite");
+        private string Start { get { return LocalSite != null ? home + "index.html" : home; } }   // у папки с файлами нет «главной страницы»
         // Windows 11 native DWM appearance; preserve the standard resizable caption,
         // Snap Layouts, system menu, accessibility and WebView2 profile.
         [DllImport("dwmapi.dll", PreserveSig=true)]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
         private bool dark = true;
+        private Color? paper; // фон страницы в оформлении Hub Tree; null — прежние темы
         private static void Dwm(IntPtr hwnd, int attr, int val) { try { DwmSetWindowAttribute(hwnd,attr,ref val,sizeof(int)); } catch (DllNotFoundException) {} catch (EntryPointNotFoundException) {} }
         private void ApplyNativeTheme()
         {
@@ -31,7 +37,8 @@ namespace ILifeLite
             Dwm(Handle,20,dark?1:0); // Immersive dark caption
             Dwm(Handle,33,2);       // Rounded corners, Windows 11
             Dwm(Handle,38,2);       // System backdrop: Mica, supported on Win11 22H2+
-            BackColor=dark?Color.FromArgb(24,29,36):Color.FromArgb(246,248,251);
+            var c=paper??(dark?Color.FromArgb(24,29,36):Color.FromArgb(246,248,251)); BackColor=c;
+            if(paper!=null) Dwm(Handle,35,c.R|c.G<<8|c.B<<16); // заголовок окна того же цвета, что и страница (Windows 11)
         }
         protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); ApplyNativeTheme(); }
         private FormWindowState lastState = FormWindowState.Normal;
@@ -44,7 +51,7 @@ namespace ILifeLite
         private WebView2 relay;
         private CoreWebView2Environment environment;
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        private const string RunName = "iLifeDesktop";
+        private static readonly string RunName = IsTest ? "iLifeDesktopTest" : "iLifeDesktop";
 
         private bool AutoStartEnabled()
         {
@@ -63,15 +70,19 @@ namespace ILifeLite
         {
             var menu = new ContextMenuStrip();
             menu.Items.Add("Открыть iLife", null, (s,e) => Bring());
-            menu.Items.Add("Итоги дня", null, (s,e) => { Bring(); if(web.CoreWebView2!=null) web.CoreWebView2.Navigate(home+"#day-summary"); });
-            menu.Items.Add("Подключение ChatGPT", null, (s,e) => { Bring(); if(relayForm!=null && !relayForm.IsDisposed){relayForm.Show();relayForm.Activate();}else if(web.CoreWebView2!=null)web.CoreWebView2.Navigate(home+"#settings"); });
+            menu.Items.Add("Итоги дня", null, (s,e) => { Bring(); if(web.CoreWebView2!=null) web.CoreWebView2.Navigate(Start+"#day-summary"); });
+            menu.Items.Add("Подключение ChatGPT", null, (s,e) => { Bring(); if(relayForm!=null && !relayForm.IsDisposed){relayForm.Show();relayForm.Activate();}else if(web.CoreWebView2!=null)web.CoreWebView2.Navigate(Start+"#settings"); });
             var start = new ToolStripMenuItem("Запускать с Windows") { Checked = AutoStartEnabled(), CheckOnClick = true };
             start.Click += (s,e) => { try { SetAutoStart(start.Checked); }catch(Exception ex){start.Checked=AutoStartEnabled();MessageBox.Show(ex.Message,"iLife");} };
             menu.Items.Add(start);
             menu.Items.Add("Проверить обновления", null, (s,e) => updater.Check(true));
+            var back = new ToolStripMenuItem("Вернуть прежнюю версию") { Visible = false };
+            back.Click += (s,e) => { try { if (Rollback.Start(this)) Quit(); } catch (Exception ex) { MessageBox.Show(this, ex.Message, "iLife"); } };
+            menu.Items.Add(back);
+            menu.Opening += (s,e) => { var v = Rollback.PreviousVersion(dataDir); back.Visible = v != null; back.Text = "Вернуть версию " + v; };
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Выйти", null, (s,e) => Quit());
-            tray = new NotifyIcon { Icon = Icon, Text = "iLife Desktop", Visible = true, ContextMenuStrip = menu };
+            tray = new NotifyIcon { Icon = Icon, Text = IsTest ? "iLife 3.0 — проверочная" : "iLife Desktop", Visible = true, ContextMenuStrip = menu };
             tray.DoubleClick += (s,e) => Bring();
         }
 
@@ -81,10 +92,11 @@ namespace ILifeLite
             homeOrigin = new Uri(home).GetLeftPart(UriPartial.Authority);
             Text = "iLife";
             BackColor = Color.FromArgb(13, 14, 20);
-            MinimumSize = new Size(360, 520);
+            // размеры заданы для масштаба 100 %: при 125–200 % окно пропорционально больше, но не больше экрана
+            MinimumSize = Scaled(360, 520);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             StartPosition = FormStartPosition.CenterScreen;
-            Size = new Size(1280, 840);
+            Size = Scaled(1280, 840);
             RestoreWindow();
             web.Dock = DockStyle.Fill;
             web.DefaultBackgroundColor = Color.FromArgb(13, 14, 20);
@@ -98,13 +110,34 @@ namespace ILifeLite
 
             Load += async (s, e) => await StartWeb();
             Shown += (s,e) => { if(launchingInBackground) { Hide(); ShowInTaskbar=false; } };
-            FormClosing += (s, e) => { SaveWindow(); if (!exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); ShowInTaskbar = false; } };
+            FormClosing += (s, e) => { SaveWindow(); if (!exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); ShowInTaskbar = false; Memory(true); } };
             FormClosed += (s,e) => { if(relayForm!=null&&!relayForm.IsDisposed)relayForm.Dispose(); tray.Visible=false; tray.Dispose(); };
             Resize += (s, e) => { if (WindowState != FormWindowState.Minimized) lastState = WindowState; };
         }
 
+        private Size Scaled(int w, int h)
+        {
+            double k = Math.Max(96, DeviceDpi) / 96.0; var area = Screen.PrimaryScreen.WorkingArea.Size;
+            return new Size(Math.Min((int)(w * k), area.Width), Math.Min((int)(h * k), area.Height));
+        }
+        // Окно спрятано в трей: просим Edge вернуть системе лишнюю память. Напоминания при этом работают.
+        private void Memory(bool low)
+        {
+            try { if (web.CoreWebView2 != null) web.CoreWebView2.MemoryUsageTargetLevel = low ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; } catch { } // старый WebView2 этого не умеет
+        }
+        private int crashes;
+        private void OnWebFailed(CoreWebView2ProcessFailedKind kind)
+        {
+            if (kind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+            {
+                MessageBox.Show(this, "Компонент Microsoft Edge WebView2 остановился. Записи сохранены. Откройте iLife ещё раз.", "iLife", MessageBoxButtons.OK, MessageBoxIcon.Warning); Quit(); return;
+            }
+            if ((kind == CoreWebView2ProcessFailedKind.RenderProcessExited || kind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive) && crashes++ < 3) try { web.CoreWebView2.Reload(); } catch { }
+        }
+
         private void Bring()
         {
+            Memory(false);
             ShowInTaskbar = true; Show();
             if (WindowState == FormWindowState.Minimized) WindowState = lastState == FormWindowState.Maximized ? FormWindowState.Maximized : FormWindowState.Normal;
             Activate();
@@ -120,6 +153,7 @@ namespace ILifeLite
             }
             catch (Exception ex)
             {
+                HubSdk.Report("startup",ex);
                 // нет WebView2 Runtime (в Windows 10 до 2021 года бывает): предложить поставить
                 var r = MessageBox.Show(this, "Для iLife нужен компонент Microsoft Edge WebView2. Он бесплатный и ставится за минуту.\n\nОткрыть страницу загрузки?\n\n(" + ex.Message + ")", "iLife", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                 if (r == DialogResult.Yes) Process.Start(new ProcessStartInfo("https://developer.microsoft.com/microsoft-edge/webview2/#download") { UseShellExecute = true });
@@ -127,11 +161,12 @@ namespace ILifeLite
                 return;
             }
             var core = web.CoreWebView2;
+            core.ProcessFailed += (s,e) => { HubSdk.Report("background_task",new InvalidOperationException()); var kind = e.ProcessFailedKind; BeginInvoke((Action)(() => OnWebFailed(kind))); };
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = true;
             core.Settings.IsZoomControlEnabled = true;
-            core.DocumentTitleChanged += (s, e) => { var tt = core.DocumentTitle; Text = string.IsNullOrEmpty(tt) ? "iLife" : tt; };
+            core.DocumentTitleChanged += (s, e) => { var tt = core.DocumentTitle; Text = (string.IsNullOrEmpty(tt) ? "iLife" : tt) + (IsTest ? " — проверочная сборка" : ""); };
             // чужие адреса — в обычный браузер; вход Google — в окне программы (оно вернёт ответ странице)
             core.NewWindowRequested += async (s, e) =>
             {
@@ -154,7 +189,7 @@ namespace ILifeLite
                         e.Handled=true;
                         if(Visible)relayForm.Show(this);else relayForm.Show();
                     }
-                    catch { e.Handled=true; if(relayForm!=null)relayForm.Dispose(); }
+                    catch (Exception ex) { HubSdk.Report("background_task",ex); e.Handled=true; if(relayForm!=null)relayForm.Dispose(); }
                     finally { deferral.Complete(); }
                     return;
                 }
@@ -164,6 +199,8 @@ namespace ILifeLite
             };
             core.NavigationStarting += (s, e) =>
             {
+                // возврат на «…/ilife/» (обновление страницы, вход на стороннем сайте) ведёт на файл index.html
+                if (LocalSite != null && IsHome(e.Uri)) { var u = new Uri(e.Uri); if (u.AbsolutePath == "/ilife/") { e.Cancel = true; var to = Start + u.Query + u.Fragment; BeginInvoke((Action)(() => core.Navigate(to))); return; } }
                 if (IsHome(e.Uri) || e.Uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || e.Uri.StartsWith("about:", StringComparison.OrdinalIgnoreCase)) return;
                 if (IsGoogleAuth(e.Uri)) return;
                 e.Cancel = true;
@@ -176,8 +213,9 @@ namespace ILifeLite
                 e.State = ok ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
             };
             core.ContainsFullScreenElementChanged += (s, e) => SetFullscreen(core.ContainsFullScreenElement);
-            core.NavigationCompleted += (s, e) =>
+            core.NavigationCompleted += async (s, e) =>
             {
+                if (e.IsSuccess && LocalSite != null && IsHome(core.Source)) { await CheckSite(core); return; }
                 if (e.IsSuccess || e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
                 if (!IsHome(core.Source) && !string.IsNullOrEmpty(core.Source) && !core.Source.StartsWith("about:", StringComparison.OrdinalIgnoreCase) && !core.Source.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return;
                 ShowOffline();
@@ -186,7 +224,13 @@ namespace ILifeLite
             // Клавиши ловит небольшой скрипт на странице iLife и передаёт программе.
             await core.AddScriptToExecuteOnDocumentCreatedAsync("if(location.origin==='https://drakkkkon.github.io'&&location.pathname.startsWith('/ilife/'))Object.defineProperty(window,'__ILIFE_DESKTOP__',{value:true});");
             await core.AddScriptToExecuteOnDocumentCreatedAsync("if(location.origin==='https://drakkkkon.github.io'&&location.pathname.startsWith('/ilife/'))Object.defineProperty(window,'__ILIFE_DESKTOP_VERSION__',{value:'"+Updater.Current+"'});");
+            // проверочная сборка держит записи в отдельной ветке аккаунта и отдельной папке Google Диска
+            if (IsTest) await core.AddScriptToExecuteOnDocumentCreatedAsync("if(location.origin==='https://drakkkkon.github.io')Object.defineProperty(window,'__ILIFE_TEST__',{value:true});");
+            // файлы внутри программы: служебный воркер прежних версий не нужен и подменял бы их файлами с сайта
+            if (LocalSite != null) await core.AddScriptToExecuteOnDocumentCreatedAsync("if(location.origin==='https://drakkkkon.github.io'&&location.pathname.startsWith('/ilife/'))Object.defineProperty(window,'__ILIFE_LOCAL__',{value:true});");
             await core.AddScriptToExecuteOnDocumentCreatedAsync("addEventListener('keydown',function(e){var k=(e.key||'').toLowerCase();if(e.key==='F11'){e.preventDefault();window.chrome.webview.postMessage('fullscreen')}else if(e.ctrlKey&&e.shiftKey&&k==='u'){e.preventDefault();window.chrome.webview.postMessage('update')}},true)");
+            var shared = HubLook.Script(HubLook.Home); // общая тема Hub Tree, если владелец выбрал её в Hub
+            if (shared != null) await core.AddScriptToExecuteOnDocumentCreatedAsync(shared);
             core.WebMessageReceived += (s, e) =>
             {
                 string m;
@@ -201,10 +245,34 @@ namespace ILifeLite
                     try { core.PostWebMessageAsJson(payload); } catch { }
                 });
                 else if (m == "theme-dark" || m == "theme-light") { dark=m=="theme-dark"; ApplyNativeTheme(); }
+                else if (m.StartsWith("look:", StringComparison.Ordinal)) { if (m == "look:") paper=null; else { bool d; var c=HubLook.Told(HubLook.Home, m.Substring(5), Updater.Current, out d); if (c == null) return; paper=c; dark=d; } ApplyNativeTheme(); }
             };
-            core.Navigate(home);
-            updater.StartTimer();
+            // тот же адрес, но файлы из папки программы: вход в аккаунт и правила доступа работают как на сайте
+            if (LocalSite != null) { core.SetVirtualHostNameToFolderMapping("drakkkkon.github.io", LocalSite, CoreWebView2HostResourceAccessKind.Allow); await DropWorker(core); }
+            core.Navigate(Start);
+            if (!IsTest) updater.StartTimer();
         }
+        // Служебный воркер 2.x перехватывает страницу и берёт файлы из интернета. Убирается только он: записи (LocalStorage, IndexedDB), вход и настройки не затрагиваются.
+        private static async System.Threading.Tasks.Task DropWorker(CoreWebView2 core)
+        {
+            try { await core.CallDevToolsProtocolMethodAsync("Storage.clearDataForOrigin", "{\"origin\":\"https://drakkkkon.github.io\",\"storageTypes\":\"service_workers\"}"); }
+            catch (Exception ex) { HubSdk.Report("startup", ex); }
+        }
+        private int siteTries;
+        // Открылась ли страница именно этой версии. Если показана старая с сайта, воркер убирается ещё раз и страница открывается заново.
+        private async System.Threading.Tasks.Task CheckSite(CoreWebView2 core)
+        {
+            try
+            {
+                var got = (await core.ExecuteScriptAsync("typeof APP_VERSION==='string'?APP_VERSION:''")).Trim('"'); if (got == "" || got == "null" || SameVersion(got, SiteVersion)) { return; }
+                if (siteTries++ < 2) { await DropWorker(core); core.Navigate(Start + "?v=" + SiteVersion + "-" + siteTries); return; }
+                MessageBox.Show(this, "Открылась версия " + got + " вместо " + SiteVersion + ". Записи не изменены. Закройте iLife через значок у часов и откройте снова.", "iLife", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (Exception ex) { HubSdk.Report("startup", ex); }
+        }
+        internal static bool SameVersion(string a, string b) { return string.Equals(a, b, StringComparison.Ordinal); }
+        private static string siteVersion;
+        internal static string SiteVersion { get { if (siteVersion == null) { try { siteVersion = File.ReadAllText(Path.Combine(LocalSite, "version.txt")).Trim(); } catch { siteVersion = Updater.Current; } } return siteVersion; } }
 
         private bool IsHome(string uri)
         {

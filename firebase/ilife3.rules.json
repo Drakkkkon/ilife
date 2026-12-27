@@ -1,0 +1,11 @@
+{
+  "ilife3": {
+    ".read": "auth != null && auth.uid === $uid",
+    ".write": "auth != null && auth.uid === $uid && newData.exists()",
+    ".validate": "newData.hasChildren(['json', 'updatedAt', 'v']) && (!data.exists() || newData.child('updatedAt').val() > data.child('updatedAt').val())",
+    "json": { ".validate": "newData.isString()" },
+    "updatedAt": { ".validate": "newData.isNumber()" },
+    "v": { ".validate": "newData.isNumber()" },
+    "$other": { ".validate": false }
+  }
+}

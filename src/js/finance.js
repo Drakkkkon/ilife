@@ -6,9 +6,11 @@ const ILFinance = (() => {
     const validTime = s => !s || /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
     const clean = (s, n) => String(s ?? '').trim().slice(0,n);
     function minor(amount) {
-        const n = Number(String(amount).trim().replace(',', '.'));
+        const text = String(amount).trim().replace(/[\s\u00a0]/g,'').replace(',', '.'), n = Number(text);
         if (!Number.isFinite(n) || n <= 0 || n > 1e10 || Math.round(n*100) < 1) throw Error('Укажите положительную сумму до 10 млрд ₸');
-        return Math.round(n*100);
+        // 3.0: округление по десятичной записи, а не по двоичной дроби (1,005 → 1,01)
+        const p = text.match(/^\+?(\d*)(?:\.(\d*))?$/); if (!p) return Math.round(n*100);
+        const f = (p[2]||'').padEnd(3,'0'); return Number(p[1]||0)*100 + Number(f.slice(0,2)) + (f[2]>='5'?1:0);
     }
     function normalize(d) {
         if (!['income','expense'].includes(d.type) || !validDate(d.date) || !validTime(d.time)) throw Error('Проверьте тип, дату и время');
@@ -19,12 +21,13 @@ const ILFinance = (() => {
     }
     const rows = extra => extra.filter(x => x?.kind==='finance_tx' && !x.deletedAt);
     function totals(list) {
-        let income=0,expense=0,transfer=0;
+        let income=0,expense=0,transfer=0;   // 3.0: возврат уменьшает расход, перевод между счетами не считается
         for (const r of list) {
             if (r.deletedAt || !Number.isSafeInteger(r.amountMinor) || r.amountMinor<=0) continue;
             if (r.isSystem) transfer+=(r.type==='expense'?1:-1)*r.amountMinor;
             else if(r.type==='income') income+=r.amountMinor;
             else if(r.type==='expense') expense+=r.amountMinor;
+            else if(r.type==='refund') expense-=r.amountMinor;
         }
         return {income,expense,transfer,net:income-expense-transfer};
     }
@@ -53,8 +56,9 @@ const ILFinance = (() => {
 })();
 if(typeof module==='object'&&module.exports)module.exports=ILFinance;
 
-let financeEditId='', financePurchaseId='', financeImportPreview=null;
-function financeMoney(n){return (n/100).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₸';}
+let financeShown=100, financeEditId='', financePurchaseId='';
+const FIN_FMT=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});   // один на всё приложение: создание форматтера дорого
+function financeMoney(n){return FIN_FMT.format(n/100)+' ₸';}
 function financeCommit(next) {
     if(!LS.set('extra',next))return false;
     extra=next;cloudLocalChanged();LS.set('extra',extra);
@@ -64,6 +68,7 @@ function financeCurrent(){return ILFinance.rows(extra);}
 function financeReset(){financeEditId='';financePurchaseId='';const f=$('#finance-form');if(!f)return;f.reset();$('#finance-date').value=todayKey();$('#finance-submit').textContent='Добавить операцию';$('#finance-cancel').hidden=true;financeShowPurchase();}
 function financeEdit(id){
     const r=extra.find(x=>x.id===id&&x.kind==='finance_tx'&&!x.deletedAt);if(!r)return;
+    if(!r.purchaseId){imTxSheet(r);return;}   // 3.0: одна подробная форма для всех операций
     financeEditId=r.id;financePurchaseId=r.purchaseId||'';financeShowPurchase();for(const [k,v] of Object.entries({type:r.type,date:r.date,time:r.time||'',amount:r.amountMinor/100,category:r.category,note:r.note||''}))$('#finance-'+k).value=v;
     $('#finance-submit').textContent='Сохранить изменения';$('#finance-cancel').hidden=false;$('#finance-form').scrollIntoView({block:'center'});
 }
@@ -85,12 +90,13 @@ function renderFinance(){
     $('#finance-income').textContent=financeMoney(sums.income);$('#finance-expense').textContent=financeMoney(sums.expense);$('#finance-net').textContent=financeMoney(sums.net);
     $('#finance-transfer').textContent=sums.transfer?'Переводы в копилку: '+financeMoney(sums.transfer):'';
     $('#finance-month').disabled=period!=='month';
-    const catTotals=new Map();periodRows.filter(r=>r.type==='expense'&&!r.isSystem).forEach(r=>catTotals.set(r.category,(catTotals.get(r.category)||0)+r.amountMinor));
+    const catTotals=new Map(ILMoney.byCategory(periodRows).map(c=>[c.category,c.sum]));
     $('#finance-categories').innerHTML=catTotals.size?[...catTotals.entries()].sort((a,b)=>b[1]-a[1]).map(([name,n])=>'<div class="fin-category"><span>'+esc(name)+'</span><b>'+esc(financeMoney(n))+'</b><progress max="'+Math.max(1,sums.expense)+'" value="'+n+'"></progress></div>').join(''):'<p class="hint">Нет расходов за период.</p>';
     const pool=filter==='deleted'?extra.filter(r=>r.kind==='finance_tx'&&r.deletedAt):periodRows;
-    const list=pool.filter(r=>(filter==='all'||filter==='deleted'||r.type===filter)&&(!search||normText(r.category+' '+r.note).includes(search))).sort((a,b)=>(b.date+'T'+b.time).localeCompare(a.date+'T'+a.time)||b.createdAt-a.createdAt);
+    const list=pool.filter(r=>(filter==='all'||filter==='deleted'||r.type===filter)&&(!search||normText([r.category,r.subcategory,r.note,r.shop,...(r.items||[]).map(i=>i.name)].join(' ')).includes(search))).sort((a,b)=>(b.date+'T'+b.time).localeCompare(a.date+'T'+a.time)||b.createdAt-a.createdAt);
     $('#finance-count').textContent=String(list.length);
-    host.innerHTML=list.length?list.map(r=>'<article class="fin-row"><div class="fin-symbol '+esc(r.type)+'">'+(r.type==='income'?'↙':'↗')+'</div><div class="fin-details"><b>'+esc(r.category)+'</b><small>'+esc([r.date,r.time,r.note,r.isSystem?'Перевод в копилку':'',r.original?r.original.amount+' '+r.original.currency:''].filter(Boolean).join(' · '))+'</small></div><strong class="fin-amount '+esc(r.type)+'">'+(r.type==='income'?'+':'−')+esc(financeMoney(r.amountMinor))+'</strong><div class="fin-actions">'+(r.deletedAt?'<button class="btn" data-fin-restore="'+esc(r.id)+'">Восстановить</button>':'<button class="btn" data-fin-edit="'+esc(r.id)+'">Изменить</button><button class="btn" data-fin-delete="'+esc(r.id)+'">Удалить</button>')+'</div></article>').join(''):'<p class="hint">Нет операций по выбранным условиям.</p>';
+    const shown=list.slice(0,financeShown);
+    host.innerHTML=list.length?shown.map(r=>'<article class="fin-row"><div class="fin-symbol '+esc(r.type)+'">'+({income:'↙',refund:'↙',transfer:'⇄'}[r.type]||'↗')+'</div><div class="fin-details"><b>'+esc(r.category)+'</b><small>'+esc([fmtDayKey(r.date,true),r.time,r.shop,r.items?'позиций: '+r.items.length:'',(r.files||[]).length?'фото: '+r.files.length:'',r.note,r.isSystem?'Перевод в копилку':'',r.original?r.original.amount+' '+r.original.currency:''].filter(Boolean).join(' · '))+'</small></div><strong class="fin-amount '+esc(r.type)+'">'+({income:'+',refund:'+',transfer:''}[r.type]??'−')+esc(financeMoney(r.amountMinor))+'</strong><div class="fin-actions">'+(r.deletedAt?'<button class="btn" data-fin-restore="'+esc(r.id)+'">Восстановить</button>':'<button class="btn" data-fin-edit="'+esc(r.id)+'">Изменить</button><button class="btn" data-fin-delete="'+esc(r.id)+'">Удалить</button>')+'</div></article>').join('')+(list.length>shown.length?'<button type="button" class="btn" data-fin-more>Показать ещё ('+(list.length-shown.length)+')</button>':''):'<p class="hint">Нет операций по выбранным условиям.</p>';
     $('#finance-category-list').replaceChildren(...[...new Set(all.map(r=>r.category))].sort().map(s=>{const o=document.createElement('option');o.value=s;return o;}));
 }
 function initFinance(){
@@ -110,24 +116,13 @@ function initFinance(){
     $('#finance-query').addEventListener('input',renderFinance);
     $('#finance-list').addEventListener('click',e=>{
         const b=e.target.closest('button');if(!b)return;
+        if('finMore' in b.dataset){financeShown+=300;renderFinance();return;}
         if(b.dataset.finEdit)financeEdit(b.dataset.finEdit);
         const id=b.dataset.finDelete||b.dataset.finRestore;if(!id)return;
         if(b.dataset.finDelete&&!confirm('Переместить эту операцию в удалённые? Её можно восстановить.'))return;
         const next=extra.map(x=>x.id!==id||x.kind!=='finance_tx'?x:{...x,deletedAt:b.dataset.finDelete?Date.now():null,updatedAt:Math.max(Date.now(),(x.updatedAt||0)+1)});
         if(financeCommit(next)&&financeEditId===id)financeReset();
     });
-    $('#finance-import-file').addEventListener('change',async e=>{
-        const file=e.target.files[0];e.target.value='';if(!file)return;
-        try{if(file.size>15*1024*1024)throw Error('Файл слишком большой');const data=JSON.parse(await file.text());
-            financeImportPreview=data;const p=ILFinance.importMyMoney(data,extra);
-            $('#finance-import-info').textContent='Новых операций: '+p.added.length+' · уже есть: '+p.duplicate+' · некорректных: '+p.invalid+'. Оригинал My Money не меняется.';
-            $('#finance-import-apply').disabled=!p.added.length;
-        }catch(err){financeImportPreview=null;$('#finance-import-apply').disabled=true;$('#finance-import-info').textContent=err.message;}
-    });
-    $('#finance-import-apply').onclick=()=>{if(!financeImportPreview)return;try{const p=ILFinance.importMyMoney(financeImportPreview,extra);
-        if(!p.added.length)return;if(!confirm('Добавить '+p.added.length+' операций из My Money? Существующие записи не будут заменены.'))return;
-        if(financeCommit([...extra,...p.added])){financeImportPreview=null;$('#finance-import-apply').disabled=true;$('#finance-import-info').textContent='Импортировано '+p.added.length+'; повторный импорт не создаст дубликаты.';}
-    }catch(err){toast(err.message);}};
     $('#finance-export').onclick=async()=>{const records=extra.filter(x=>x.kind==='finance_tx');await deliverFile(new Blob([JSON.stringify({app:'iLife-finance',version:1,records},null,2)],{type:'application/json'}),'iLife_finance_'+todayKey()+'.json');};
     renderFinance();
 }

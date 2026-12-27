@@ -216,8 +216,17 @@ function gsItems() {
         const text = [m.drug, m.title, m.doctor, m.dose, m.note, m.text].concat((m.drugs || []).map(d => d.name || d.drug)).filter(Boolean).join(' · ');
         if (text) add('Лекарства', 'medication', first(text), text, read('Лекарства', text, m.kind === 'plan' ? 'med-schedule' : 'med-rx'));
     });
-    financeCurrent().forEach(r=>add('Финансы','payments',r.category+' · '+financeMoney(r.amountMinor),[r.note,r.date,r.category].join(' '),()=>{showTab('finance');financeEdit(r.id);}));
+    imTx().forEach(r=>add('Финансы','payments',(r.shop||r.category)+' · '+financeMoney(r.amountMinor),[r.note,r.date,r.category,r.subcategory,r.shop,(r.items||[]).map(i=>i.name).join(' ')].filter(Boolean).join(' '),()=>imTxSheet(r)));
     dndGames.forEach(g => {const mapped=typeof unMap==='function'&&unMap()?.id===g.id;add(mapped?'Проекты':'ДНД',mapped?'folder':'d20',g.title,g.title,()=>{dndSetActive(g.id);showTab(mapped?'project-hub':'dnd-games');});if(mapped)unBlocks(g).forEach(b=>add('Проекты','folder',b.title,b.text,()=>unOpenMap()));});
+    // 3.0: новые разделы
+    imList('book').forEach(b => add('Книги', 'menu_book', b.title, [b.author, b.note, (b.tags || []).join(' '), (b.quotes || []).map(q => q.t).join('\n')].filter(Boolean).join('\n'), () => lfGo('book|' + b.id)));
+    imList('food').forEach(f => { if (f.meal !== 'water') add('Питание', 'restaurant', f.text, [fmtDayKey(f.date, true), f.portion, f.note].filter(Boolean).join(' · '), () => lfGo('food|' + f.date)); });
+    if (!lkLocked('diary')) imList('wellness').forEach(w => { if (w.note) add('Самочувствие', 'mood', fmtDayKey(w.date, true), w.note, () => lfGo('well|' + w.date)); });
+    imList('fin_product').forEach(p => { if (!p.mergedInto) add('Товары и цены', 'payments', p.name, [p.brand, p.category].filter(Boolean).join(' '), () => { IM.prodId = p.id; IM.prodPick = true; showTab('fin-prices'); }); });
+    pjList().forEach(p => add('Проекты', 'folder', p.name, [p.desc, p.version].filter(Boolean).join(' · '), () => { PJ.id = p.id; showTab('project-hub'); }));
+    imList('fin_goal').forEach(g => add('Цели', 'flag', g.name, imMoney(g.targetMinor), () => { showTab('fin-plans'); setTimeout(() => imGoalSheet(g.id), 220); }));
+    imList('fin_sub').forEach(s => add('Подписки', 'payments', s.name, imCur(s.amountMinor, s.currency) + ' · ' + fmtDayKey(s.next, true), () => { showTab('fin-subs'); setTimeout(() => imSubSheet(s.id), 220); }));
+    ideaProjectNames().forEach(n => add('Папки идей', 'folder', n, '', () => { showTab('ideas'); ideaProjectSelect(n); }));
     chatLog.forEach(m => { if (m.kind === 'me') add('Сообщения', 'forum', first(m.text), m.text, read('Сообщение', m.text, 'messages')); });
     return out;
 }
@@ -231,11 +240,11 @@ function openGlobalSearch() {
     if ($('#gs-input')) { $('#gs-input').focus(); return; }
     const node = document.createElement('div');
     node.innerHTML = '<div class="searchbar">' + ic('search') + '<input type="search" id="gs-input" placeholder="Искать везде" autocomplete="off" aria-label="Искать во всех разделах"></div><div id="gs-out" aria-live="polite"></div>';
-    let found = [];
+    let found = [], cache = gsItems(); const PRIV = ['Дневник', 'Настроение', 'Самочувствие'], off = new Set(LS.get('search_off', []));
     const sheet = openSheet({ title: 'Поиск по iLife', node });
     const out = $('#gs-out', node), input = $('#gs-input', node);
     const draw = () => {
-        const q = input.value.trim(), all = gsFind(q, gsItems());
+        const q = input.value.trim(), all = gsFind(q, cache).filter(x => !off.has(x.sec));
         const groups = new Map();
         all.forEach(x => { if (!groups.has(x.sec)) groups.set(x.sec, []); groups.get(x.sec).push(x); });
         found = [];
@@ -250,7 +259,11 @@ function openGlobalSearch() {
         out.innerHTML = html || '<p class="hint gs-empty">' + (q ? 'Ничего не найдено.' : 'Введите слово: ищу в заметках, делах, дневнике, кино, сценариях, песнях, лекарствах, датах и сообщениях.') + (lkLocked('diary') ? ' Дневник закрыт замком и в поиске не участвует.' : '') + '</p>';
     };
     input.addEventListener('input', debounce(draw, 150));
-    out.addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; const x = found[+b.dataset.n]; sheet.close(); if(x&&(!['Дневник','Настроение'].includes(x.sec)||!lkLocked('diary')))setTimeout(()=>{if(!['Дневник','Настроение'].includes(x.sec)||!lkLocked('diary'))x.open();},220); });
+    out.addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; const x = found[+b.dataset.n]; sheet.close(); if(x&&(!PRIV.includes(x.sec)||!lkLocked('diary')))setTimeout(()=>{if(!PRIV.includes(x.sec)||!lkLocked('diary'))x.open();},220); });
+    // 3.0: разделы, в которых можно искать, и поиск по смыслу на локальной модели
+    const tools = document.createElement('div'); tools.className = 'btn-group gs-tools'; tools.innerHTML = (LS.get('sem_at', 0) && aiCfg().embed ? '<button type="button" class="btn" data-gs="sem">' + ic('auto_awesome') + 'Искать по смыслу</button>' : '') + '<button type="button" class="btn" data-gs="secs">' + ic('tune') + 'Где искать</button><div id="gs-sem"></div>'; out.before(tools);
+    tools.addEventListener('click', e => { const b = e.target.closest('[data-gs]'), s = e.target.closest('[data-sem]'); if (s) { sheet.close(); setTimeout(() => { if (!s.dataset.sem.startsWith('diary|') || !lkLocked('diary')) lfGo(s.dataset.sem); }, 220); return; } if (!b) return; if (b.dataset.gs === 'sem') { if (input.value.trim().length > 1) semSearch(input.value.trim(), $('#gs-sem', tools)); else toast('Напишите, что ищете'); return; } const box = $('#gs-sem', tools), all = [...new Set(cache.map(x => x.sec))].sort((a, z) => a.localeCompare(z, 'ru')); box.innerHTML = box.dataset.on ? '' : '<div class="chips lf-chips">' + all.map(n => '<button type="button" class="chip' + (off.has(n) ? '' : ' is-on') + '" data-gs-sec="' + esc(n) + '" aria-pressed="' + !off.has(n) + '">' + esc(n) + '</button>').join('') + '</div>'; if (box.dataset.on) delete box.dataset.on; else box.dataset.on = '1'; });
+    tools.addEventListener('click', e => { const c = e.target.closest('[data-gs-sec]'); if (!c) return; const n = c.dataset.gsSec; if (off.has(n)) off.delete(n); else off.add(n); LS.set('search_off', [...off]); c.classList.toggle('is-on', !off.has(n)); c.setAttribute('aria-pressed', !off.has(n)); draw(); });
     draw(); setTimeout(() => input.focus(), 250);
 }
 
@@ -259,7 +272,7 @@ function openGlobalSearch() {
 // ilife_pin = { salt, hash, recovery (хеш запасного кода), diary: true, sovsek: true }
 // =====================================================================================================
 const LK_AWAY_MS = 60000;   // столько можно отсутствовать, не вводя код заново (выбор фото, ответ на звонок)
-const LK_TABS = { diary: 'diary', 'diary-shelf': 'diary', 'med-mood': 'diary', sovsek: 'sovsek' };
+const LK_TABS = { diary: 'diary', 'diary-shelf': 'diary', 'med-mood': 'diary', wellness: 'diary', sovsek: 'sovsek' };
 const LK_NAMES = { diary: 'Дневник', sovsek: 'Мое_совсек' };
 let lkOpen = false, lkHiddenAt = 0;
 function lkCfg() { return LS.get('pin', null); }
@@ -350,6 +363,7 @@ function lkRelock() {
     lkOpen = false;
     if($('#gs-input'))sheetStack.slice().reverse().forEach(s=>s.close());
     if(settings.lastTab==='today')renderToday();
+    if(settings.lastTab==='timeline')renderTimeline();
     if(settings.lastTab==='day-cal'&&typeof unCalendarExtras==='function')unCalendarExtras();
     if (settings.lastTab==='day-summary' && typeof renderDaySummary==='function') renderDaySummary();
     if (LK_TABS[settings.lastTab]) {
@@ -366,7 +380,7 @@ function extraTabOpened(id) {
     if (id === 'day-people') renderPeople();
     if (id === 'day-stats') { stShift = 0; renderStats(); }
 }
-function extraAfterSync() { renderHabits(); renderPeople(); renderStats(); if (typeof renderFinance === 'function') renderFinance(); }
+function extraAfterSync() { renderHabits(); renderPeople(); renderStats(); if (typeof renderFinance === 'function') renderFinance(); if (typeof lfRefresh === 'function') { lfRefresh(); imRender(); } }
 function initExtra() {
     $('#hb-new').addEventListener('click', () => hbSheet(null));
     $('#hb-list').addEventListener('click', e => {

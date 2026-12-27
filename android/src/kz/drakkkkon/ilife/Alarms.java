@@ -11,7 +11,7 @@ public class Alarms extends BroadcastReceiver {
         if (Notify.DONE.equals(intent.getAction())) {
             Notify.done(context, intent.getStringExtra("id"), intent.getStringExtra("type"), intent.getStringExtra("keys"));
         } else {
-            Notify.arm(context);
+            Notify.arm(context, Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()));
         }
     }
 }

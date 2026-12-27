@@ -127,7 +127,7 @@ function initSpotifyCard() {
 
 // ---------- Темы и шрифт ----------
 function renderThemes() {
-    $('#theme-grid').innerHTML = PALETTES.map(p =>
+    $('#theme-grid').innerHTML = PALETTES.map(p => p.hub ? Object.assign(lkPalette(lkTokens()), { name: p.name }) : p).map(p =>
         '<button type="button" class="theme-swatch' + (p.id === settings.theme ? ' is-active' : '') + '" data-theme="' + p.id + '" aria-pressed="' + (p.id === settings.theme) + '">' +
         '<span class="sw-prev" style="background:' + p.surface + '"><span class="sw-pill" style="background:' + p.primary + '"></span>' +
         '<span class="sw-card" style="background:' + p.surfaceContainer + '"><i style="background:' + p.onSurface + '"></i><i style="background:' + p.onSurfaceVariant + '"></i></span>' +
@@ -201,11 +201,12 @@ async function backupData() {
         const media = [];
         const galIds = new Set(gallery.map(g => g.id).concat(videos.map(g => g.id), Array.from(gAllSongAudio())));   // фото, видео «Мое_совсек» и аудио песен в копию не входят: они большие и лежат на Google Диске
         for (const id of await BlobDB.ids()) { if (galIds.has(id)) continue; const rec = await BlobDB.get(id); if (rec && (rec.blob || rec.thumb)) media.push({ id: rec.id, name: rec.name, type: rec.type, size: rec.size, data: rec.blob ? await blobToBase64(rec.blob) : null, thumb: rec.thumb ? await blobToBase64(rec.thumb) : null, thumbType: rec.thumb ? rec.thumb.type : null }); }
-        const data = { app: 'iLife', version: APP_VERSION, exportedAt: new Date().toISOString(), settings, ideas, ideaProjects: typeof ideaProjectNames==='function'?ideaProjectNames():[], todos, prices, movies, songs, scripts, dnd: dndGames, musicfav: musicFavs, meds, dayplan, diary, extra, chat: chatLog, trash, media };
-        const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
-        const name = stampName('копия', 'json');
+        const data = await ILBackup.seal(Object.assign(ILBackup.collect(), { media })), pass = ($('#bk-pass') || {}).value || '';
+        const text = pass ? await ILBackup.encrypt(JSON.stringify(data), pass) : JSON.stringify(data);
+        const blob = new Blob([text], { type: 'application/json' });
+        const name = stampName(pass ? 'копия_с_паролем' : 'копия', 'json');
         const res = await deliverFile(blob, name);
-        if (res !== 'unsupported') { LS.set('backup_at', Date.now()); renderStorageInfo(); }
+        if (res !== 'unsupported') { LS.set('backup_at', Date.now()); renderStorageInfo(); if (ilCloudHold) ILBackup.holdCheck(true); }
         toast(res === 'unsupported' ? 'В этом приложении сохранить файл нельзя — откройте iLife в браузере' : res === 'shared' ? 'Копия готова — выберите, куда её отправить' : 'Копия сохранена: ' + name);
     } catch (e) { console.error(e); toast('Не удалось собрать копию'); } finally { btn.disabled = false; }
 }
@@ -213,14 +214,29 @@ function b64ToBlob(b64, type) { const bin = atob(b64); const u = new Uint8Array(
 async function restoreData(file) {
     let data;
     try { data = JSON.parse(await file.text()); } catch (e) { toast('Это не файл копии iLife'); return; }
-    if (!data || data.app !== 'iLife' || !Array.isArray(data.ideas)) { toast('Это не файл копии iLife'); return; }
-    const ok = await confirmSheet('Заменить данные копией?', 'Идей в копии: ' + data.ideas.length + ', дел и покупок: ' + (data.todos || []).length + ', фильмов: ' + (data.movies || []).length + (data.songs ? ', песен: ' + data.songs.length : '') + (data.scripts ? ', сценариев: ' + data.scripts.length : '') + '. Текущие идеи, дела, фильмы, песни, сценарии и вложения на этом устройстве будут заменены. Файлы песен и фото останутся на месте.', 'Заменить', true);
+    if (data && data.app === 'iLife-enc') {
+        const pass = await bkAskPass(); if (!pass) return;
+        try { data = JSON.parse(await ILBackup.decrypt(data, pass)); } catch (e) { toast(e.message); return; }
+    }
+    return restoreObject(data);
+}
+// 3.0: сначала проверка, потом снимок нынешних данных, потом новые вложения, и только в конце — замена записей и уборка
+let ilRestoring = false;
+async function restoreObject(data) {
+    const chk = await ILBackup.check(data);
+    if (!chk.ok) { toast(chk.why, { ms: 7000 }); return; }
+    let media = []; try { media = (data.media || []).map(m => ({ id: m.id, name: m.name, type: m.type, size: m.size, blob: m.data ? b64ToBlob(m.data, m.type) : null, thumb: m.thumb ? b64ToBlob(m.thumb, m.thumbType) : null })); } catch (e) { toast('Вложения в копии повреждены. Данные не изменены'); return; }
+    const ok = data.confirmed || await confirmSheet('Заменить данные копией?', 'Идей в копии: ' + data.ideas.length + ', дел и покупок: ' + (data.todos || []).length + ', фильмов: ' + (data.movies || []).length + (data.songs ? ', песен: ' + data.songs.length : '') + (data.scripts ? ', сценариев: ' + data.scripts.length : '') + '. Текущие идеи, дела, фильмы, песни, сценарии и вложения на этом устройстве будут заменены. Файлы песен и фото останутся на месте.', 'Заменить', true);
     if (!ok) return;
+    let snap = ''; if (window.MMAccount && MMAccount.hold) MMAccount.hold(true); ilRestoring = true;   // пока записи заменяются, в облако ничего не уходит
     try {
+        snap = await ILBackup.snapshot('restore');   // если снимок не получился, восстановление не начинается
         const galIds = new Set(gallery.map(g => g.id).concat(videos.map(g => g.id), Array.from(gAllSongAudio()), (Array.isArray(data.songs) ? data.songs : []).map(x => x && x.audioId).filter(Boolean), Array.isArray(data.meds) ? [] : Array.from(mediaRefs(meds)), Array.isArray(data.diary) ? [] : Array.from(mediaRefs(diary)), Array.from(trashRefs())));   // фото, видео «Мое_совсек» и аудио песен (нынешних и из копии) остаются на месте
-        if (!data.noMedia) for (const id of await BlobDB.ids()) if (!galIds.has(id)) await BlobDB.del(id);   // копия с Диска без вложений — файлы не трогаем
-        for (const m of data.media || []) await BlobDB.put({ id: m.id, name: m.name, type: m.type, size: m.size, blob: m.data ? b64ToBlob(m.data, m.type) : null, thumb: m.thumb ? b64ToBlob(m.thumb, m.thumbType) : null });
+        for (const m of media) await BlobDB.put(m);
+        const keepIds = new Set(media.map(m => m.id));
+        if (!LS.set('restore_pending', { snap, at: Date.now() })) throw Error('нет места для записи');
         ideas = data.ideas; if(Array.isArray(data.ideaProjects)&&typeof ideaProjectsApply==='function')ideaProjectsApply(data.ideaProjects); todos = data.todos || []; prices = data.prices || []; movies = Array.isArray(data.movies) ? data.movies : [];
+        for (const k of ['gallery', 'videos']) if (Array.isArray(data[k])) { data[k].forEach(g => galIds.add(g.id)); if (k === 'gallery') gallery = data[k]; else videos = data[k]; LS.set(k, data[k]); }   // 3.0: список фото и видео
         if (Array.isArray(data.songs)) { songs = data.songs; saveSongs(); }
         if (Array.isArray(data.scripts)) { scripts = data.scripts; saveScripts(); }
         if (Array.isArray(data.dnd)) { dndGames = data.dnd; if (!dndGame(dndActiveId)) dndActiveId = ''; saveDnd(); if (typeof dndAfterSync === 'function') dndAfterSync(); }
@@ -237,10 +253,20 @@ async function restoreData(file) {
         saveSettings(); renderThemes();
         saveIdeas(); saveTodos(); saveMovies(); IX.clear();
         if (Array.isArray(data.trash)) { trash = trash.concat(data.trash.filter(x => x && !trash.some(y => y.id === x.id))); cloudLocalChanged(); trashSave(); }
+        ILBackup.prefsPut(data.prefs); look = lkRead(); applyTheme(settings.theme); applyScale(); cloudLocalChanged(); ILBackup.writeAll();   // время правки ставится после первой записи списка
+        await ILStore.flush();
+        if (!await ILBackup.stored()) throw Error('на устройстве не хватило места');
+        LS.del('restore_pending');
+        if (!data.noMedia && !data.local) for (const id of await BlobDB.ids()) if (!galIds.has(id) && !keepIds.has(id)) await BlobDB.del(id);   // старые вложения — только после успешной замены
         homeAfterData();
         renderIdeas(); renderTodo(); renderMovies(); renderSongs(); renderScripts(); renderDraft(); renderStorageInfo();
-        toast('Данные восстановлены из копии');
-    } catch (e) { console.error(e); toast('Не удалось восстановить данные'); }
+        toast('Данные восстановлены из копии'); renderBackupCenter(); if (typeof galRefreshIfOpen === 'function') galRefreshIfOpen(); lfRefresh(); return true;
+    } catch (e) {
+        console.error(e);
+        if (!LS.get('restore_pending', null)) { toast('Восстановить не удалось: ' + e.message + '. Записи не изменены', { ms: 8000 }); return; }
+        try { await ILBackup.putBack(snap); homeAfterData(); renderIdeas(); renderTodo(); renderMovies(); renderSongs(); renderScripts(); renderBackupCenter(); lfRefresh(); toast('Восстановить не удалось: ' + e.message + '. Прежние записи возвращены', { ms: 9000 }); }
+        catch (x) { console.error(x); toast('Восстановить не удалось. Перезапустите iLife: прежние записи вернутся из снимка', { ms: 12000 }); }
+    } finally { ilRestoring = false; if (!ILBackup.holdCheck() && window.MMAccount && MMAccount.hold) MMAccount.hold(false); }
 }
 function initData() {
     $('#data-backup').addEventListener('click', backupData);
@@ -248,7 +274,48 @@ function initData() {
     $('#data-restore').addEventListener('click', () => { inp.value = ''; inp.click(); });
     inp.addEventListener('change', () => { if (inp.files[0]) restoreData(inp.files[0]); });
     renderStorageInfo();
-    setTimeout(backupRemind, 6000);
+    setTimeout(backupRemind, 6000); initFullBackup();
 }
 
 function initSettings() { initGoogleCard(); initSpotifyCard(); initLook(); initZoom(); initProfile(); initData(); }
+
+// ---------- Центр резервных копий (3.0) ----------
+function bkAskPass() { return new Promise(res => { const node = document.createElement('div'); node.innerHTML = '<label class="field-label" for="bk-open-pass">Пароль копии</label><input type="password" id="bk-open-pass" autocomplete="off">'; openSheet({ title: 'Копия с паролем', node, actions: [{ label: 'Отмена', value: '' }, { label: 'Открыть', kind: 'primary', onClick: s => { s.close($('#bk-open-pass', node).value); return false; } }], onClose: v => res(v || '') }); }); }
+const BK_WHY = r => r === 'auto' ? 'по расписанию' : r === 'manual' ? 'вручную' : r === 'restore' ? 'перед восстановлением' : r.startsWith('update:') ? 'перед обновлением с версии ' + r.slice(7) : r;
+async function renderBackupCenter() {
+    const host = $('#bk-list'); if (!host) return;
+    let list = []; try { list = await ILBackup.list(); } catch (e) { host.innerHTML = '<p class="hint">Снимки на этом устройстве недоступны.</p>'; return; }
+    host.innerHTML = list.map(r => '<div class="im-line-btn"><span>' + esc(fmtDateTime(r.at)) + '<small>' + esc(BK_WHY(r.reason) + ' · записей: ' + Object.values(r.counts).reduce((a, b) => a + b, 0) + ' · ' + fmtBytes(r.size)) + '</small></span><span class="btn-group"><button type="button" class="btn" data-bk="check:' + r.id + '">Сверить</button><button type="button" class="btn" data-bk="back:' + r.id + '">Вернуть</button><button type="button" class="icon-btn" data-bk="del:' + r.id + '" aria-label="Удалить снимок">' + ic('close') + '</button></span></div>').join('') || '<p class="hint">Снимков пока нет.</p>';
+    const cf = LS.get('conflicts', []), box = $('#bk-conflicts'); box.innerHTML = cf.length ? '<h4 class="data-sub">Разные версии одной записи</h4><p class="hint">Запись изменили на двух устройствах. Показана более новая, вторая сохранена здесь.</p>' + cf.map((c, i) => '<div class="im-line-btn"><span>' + esc(cfName(c.other)) + '<small>' + esc((TRASH_NAMES[c.list] || c.list) + ' · ' + fmtDateTime(c.other.updatedAt || c.at)) + '</small></span><span class="btn-group"><button type="button" class="btn" data-bk="see:' + i + '">Сравнить</button><button type="button" class="btn" data-bk="take:' + i + '">Взять эту</button><button type="button" class="btn" data-bk="drop:' + i + '">Оставить новую</button></span></div>').join('') : '';
+}
+// Перед откатом: сколько записей новых разделов сохранится, но не будет видно в 2.23.5
+function bkRollbackInfo() {
+    const N = { food: 'Питание', wellness: 'Самочувствие', wellness_param: 'Самочувствие', med_stock: 'Остатки лекарств', med_skip: 'Пропуски приёма', book: 'Книги', link: 'Связи', mappos: 'Карта связей', idea_rev: 'История идей', daycard: 'Карточки дня', fin_account: 'Счета', fin_product: 'Товары и цены', fin_sub: 'Подписки', fin_budget: 'Бюджеты', fin_goal: 'Цели', fin_save: 'Накопления', project: 'Проекты', fin_cat: 'Категории' }, m = new Map();
+    extra.forEach(x => { if (x && !x.deletedAt && N[x.kind]) m.set(N[x.kind], (m.get(N[x.kind]) || 0) + 1); }); const odd = imTx().filter(x => x.type === 'refund' || x.type === 'transfer').length;
+    openSheet({ title: 'После возврата на 2.23.5', html: '<p>Все записи останутся на устройстве и в облаке, 2.23.5 их не удаляет и передаёт дальше.</p>' + (m.size ? '<p>Не будут видны, пока вы не вернётесь на 3.0:</p><div class="im-table">' + [...m].map(x => '<div><span>' + esc(x[0]) + '</span><b>' + x[1] + '</b></div>').join('') + '</div>' : '<p>Записей новых разделов нет, видно будет всё.</p>') + (odd ? '<p class="hint">Возвратов и переводов: ' + odd + '. В 2.23.5 они есть в журнале, но в итоги не входят, суммы будут отличаться.</p>' : '') + '<p class="hint">Сначала сохраните полную копию.</p>', actions: [{ label: 'Закрыть' }] });
+}
+// Сверка после обновления: сколько записей было в снимке, сколько сейчас и всё ли на месте
+const BK_LISTS = { gallery: 'Фото', videos: 'Видео', ideas: 'Идеи', todos: 'Покупки и дела', prices: 'Цены', movies: 'Кино', songs: 'Песни', scripts: 'Сценарии', dnd: 'ДНД', musicfav: 'Музыка', meds: 'Лекарства', dayplan: 'Мой день', diary: 'Дневник', extra: 'Финансы, привычки и другое', chat: 'Сообщения', trash: 'Корзина' };
+function bkCompareSheet(c) {
+    openSheet({ title: c.lost ? 'Не хватает записей: ' + c.lost : 'Все записи на месте', html: '<p>Снимок целый, контрольная сумма совпала.</p>' + (c.lost ? '<div class="im-warn">' + ic('warning') + '<div>Этих записей нет, и вы их не удаляли. Не продолжайте обновление других устройств. Нажмите у снимка «Вернуть».</div></div>' : '') +
+        '<div class="im-table"><div><span>Раздел</span><b>было → сейчас</b></div>' + c.rows.map(r => '<div><span>' + esc(BK_LISTS[r.key] || r.key) + (r.removed ? '<small> · удалено вами: ' + r.removed + '</small>' : '') + (r.lost.length ? '<small> · пропало: ' + r.lost.length + '</small>' : '') + '</span><b>' + r.was + ' → ' + r.now + '</b></div>').join('') + '</div><p class="hint">Вложений в записях: ' + c.files + (c.noFile ? '. Не скачано на это устройство: ' + c.noFile + ', они лежат на Google Диске или на другом устройстве' : ', все файлы на месте') + '.</p>', actions: [{ label: 'Закрыть' }] });
+}
+const cfName = x => String(x.name || x.title || x.text || x.drug || x.category || x.date || 'Запись').slice(0, 90);
+function initBackupCenter() {
+    const root = $('#data-card'); if (!root) return; const sel = $('#bk-every'); sel.value = LS.get('snap_every', 'day'); sel.onchange = () => LS.set('snap_every', sel.value);
+    root.addEventListener('click', async e => {
+        const b = e.target.closest('[data-bk]'); if (!b) return; const [act, id] = b.dataset.bk.split(':');
+        try {
+            if (act === 'rollback') { bkRollbackInfo(); return; }
+            if (act === 'new') { await ILBackup.snapshot('manual'); toast('Снимок сделан'); }
+            else if (act === 'check') { const r = await ILBackup.check(await ILBackup.read(id)); if (!r.ok) { toast(r.why, { ms: 8000 }); return; } bkCompareSheet(await ILBackup.compare(await ILBackup.read(id))); return; }
+            else if (act === 'back') { if (!(await lkAsk())) return; await restoreObject({ ...(await ILBackup.read(id)), local: true, noMedia: true, integrity: undefined }); }
+            else if (act === 'del') { if (await confirmSheet('Удалить снимок?', 'Нынешние записи не изменятся.', 'Удалить', true)) await ILBackup.remove(id); }
+            else { const cf = LS.get('conflicts', []), c = cf[+id], l = c && G_LISTS.find(x => x.key === c.list); if (!c) return;
+                if (act === 'see') { const now = l && l.get().find(x => String(x.id) === String(c.other.id)), f = x => esc(JSON.stringify(x, (k, v) => ['updatedAt', 'html'].includes(k) ? undefined : v, 1) || 'записи уже нет'); openSheet({ title: 'Две версии', html: '<h4 class="opt-h">Сейчас в iLife</h4><pre class="vc-raw">' + f(now) + '</pre><h4 class="opt-h">Вторая версия</h4><pre class="vc-raw">' + f(c.other) + '</pre>', actions: [{ label: 'Закрыть' }] }); return; }
+                if (act === 'take' && l) { const list = l.get(), i = list.findIndex(x => String(x.id) === String(c.other.id)), rec = { ...c.other }; l.set(i < 0 ? [...list, rec] : list.map((x, k) => k === i ? rec : x)); cloudLocalChanged(); LS.set(l.key === 'dnd' ? 'dnd_games' : l.key, l.get()); homeAfterData(); }
+                LS.set('conflicts', cf.filter((x, i) => i !== +id)); }
+        } catch (x) { console.error(x); toast(x.message || 'Не получилось'); } renderBackupCenter();
+    });
+    renderBackupCenter();
+}

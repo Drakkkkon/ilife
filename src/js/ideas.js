@@ -236,10 +236,11 @@ function noteHtml(idea) {
         });
         h += '</div>';
     }
-    h += '<div class="note-foot"><div class="meta"><button type="button" class="meta-btn" data-date="' + dayKey(idea.createdAt) + '" title="Показать записи за этот день">' + ic('calendar_today') + esc(fmtDateTime(idea.createdAt)) + '</button>' +
+    h += '<div class="note-foot"><div class="meta">' + ideaChip(idea) + '<button type="button" class="meta-btn" data-date="' + dayKey(idea.createdAt) + '" title="Показать записи за этот день">' + ic('calendar_today') + esc(fmtDateTime(idea.createdAt)) + '</button>' +
         (idea.eventDate && !isNaN(keyToMs(idea.eventDate)) ? '<button type="button" class="meta-btn" data-date="' + esc(idea.eventDate) + '" title="Событие на эту дату — показать записи">' + ic('event') + 'на ' + esc(fmtDayKey(idea.eventDate)) + '</button>' : '') +
         '<span>' + ic('person') + esc(idea.author || 'Александр') + '</span>' +
         (idea.tg ? '<span title="Идея из Telegram-канала">' + ic('send') + esc(idea.tg.ch || 'Telegram') + '</span>' : '') + '</div>' +
+        '<button type="button" class="icon-btn" data-idea-open="' + esc(idea.id) + '" aria-label="Связи и история" title="Связи и история">' + ic('link') + '</button>' +
         '<button type="button" class="icon-btn" data-edit="' + idea.id + '" aria-label="Изменить">' + ic('edit') + '</button>' +
         '<button type="button" class="icon-btn is-danger" data-del="' + idea.id + '" aria-label="Удалить">' + ic('delete') + '</button></div></article>';
     return h;

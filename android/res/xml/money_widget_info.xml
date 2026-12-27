@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- updatePeriodMillis=0: виджет не будит телефон, его обновляет сама iLife -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="180dp" android:minHeight="110dp" android:minResizeWidth="150dp" android:minResizeHeight="70dp"
+    android:resizeMode="horizontal|vertical" android:updatePeriodMillis="0" android:widgetCategory="home_screen"
+    android:initialLayout="@layout/money_widget" android:previewLayout="@layout/money_widget" />

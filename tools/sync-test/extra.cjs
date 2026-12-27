@@ -3,6 +3,7 @@
 //   FIREBASE_DIR=… node tools/sync-test/extra.cjs <папка новой версии> <папка старой версии>
 const http = require('http'), fs = require('fs'), path = require('path'), { chromium } = require('playwright');
 const NEW = path.resolve(process.argv[2]), OLD = path.resolve(process.argv[3]), FB = process.env.FIREBASE_DIR, NS = 'e' + Date.now().toString(36); let root = NEW;
+const VER = (fs.readFileSync(path.join(NEW, 'src/js/core.js'), 'utf8').match(/APP_VERSION\s*=\s*'([^']+)'/) || [])[1];
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const AUTH = "(function(){var i=firebase.initializeApp;firebase.initializeApp=function(){var a=i.apply(firebase,arguments);a.auth=function(){return{onAuthStateChanged:function(f){setTimeout(function(){f({uid:'u1',email:'t@example.invalid'})},0)}}};return a}})();";
 const sv = http.createServer((q, r) => { const u = q.url.split('?')[0]; if (u === '/blank') { r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end('<!doctype html><script src="js/mm-account.js"></script>'); }
@@ -20,7 +21,7 @@ const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) { console
     const open = async r => { root = r; const p = await c.newPage(); p.on('pageerror', e => errs.push(String(e))); await p.goto(base + '/index.html'); await p.waitForFunction(() => typeof gBaseline !== 'undefined' && gBaseline); await p.waitForTimeout(500); return p; };
     const fin = p => p.evaluate(() => ({ v: APP_VERSION, ideas: ideas.map(i => i.id).sort(), fin: extra.filter(x => x.type === 'finance_tx' || /^fx/.test(x.id)).map(x => [x.id, x.amount]).sort() }));
     let p = await open(OLD); await p.evaluate(() => { ideas.unshift({ id: 'а', text: 'а', createdAt: 1, files: [] }); saveIdeas(); for (let i = 0; i < 50; i++) extra.push({ id: 'fx' + i, type: 'finance_tx', amount: i * 100, createdAt: 1 }); cloudLocalChanged(); LS.set('extra', extra); });
-    const s0 = await fin(p); await p.close(); p = await open(NEW); const s1 = await fin(p); eq([s1.v, s1.ideas, s1.fin], ['2.23.4', s0.ideas, s0.fin], 'обновление: записи и финансовые операции на месте');
+    const s0 = await fin(p); await p.close(); p = await open(NEW); const s1 = await fin(p); eq([s1.v, s1.ideas, s1.fin], [VER, s0.ideas, s0.fin], 'обновление: записи и финансовые операции на месте');
     await p.evaluate(() => { ideas.unshift({ id: 'б', text: 'б', createdAt: 1, files: [] }); saveIdeas(); });
     const tabs = await p.evaluate(() => [...document.querySelectorAll('section.tab')].map(x => x.id)); for (const t of tabs) await p.evaluate(t => { showTab(t); if (!document.getElementById(t).offsetHeight && !document.querySelector('section.tab.active, section.tab.is-active')) throw new Error('раздел не показан'); }, t).catch(e => errs.push(t + ': ' + e.message)); await p.waitForTimeout(300);
     eq(errs, [], 'разделы открываются без ошибок (' + tabs.length + ')'); await p.close();

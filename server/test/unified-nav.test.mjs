@@ -16,8 +16,8 @@ test('seven sections cover every original page without duplicates',()=>{
 });
 test('old or malformed home preferences do not hide new cards',()=>{
  const cfg=JSON.parse(vm.runInContext('JSON.stringify(unLayout({order:["tasks","missing","tasks"],hidden:["mood","missing"],large:["money"]}))',ctx));
- assert.equal(cfg.order.length,10);assert.equal(cfg.order[0],'tasks');assert.deepEqual(cfg.hidden,['mood']);assert.deepEqual(cfg.large,['money']);
- assert.equal(vm.runInContext('unLayout(null).order.length',ctx),10);
+ assert.equal(cfg.order.length,13);assert.equal(cfg.order[0],'tasks');assert.deepEqual(cfg.hidden,['mood']);assert.deepEqual(cfg.large,['money']);
+ assert.equal(vm.runInContext('unLayout(null).order.length',ctx),13);
 });
 test('map selection is a view filter, never a write or migration',()=>{
  vm.runInContext('const dndGames=[{id:"map",plot:{items:[{id:"b",t:"block"},{id:"c",t:"conn"}]}},{id:"game"}];const LS={get:()=>"map"};const dndGame=id=>dndGames.find(x=>x.id===id)',ctx);

@@ -1,10 +1,13 @@
 {
   "name": "ilife",
+  "version": "3.0.0",
   "private": true,
   "description": "iLife — личное некоммерческое приложение. Сборка: сжатие файлов из src/ в корень сайта.",
   "scripts": {
     "build": "node build.cjs",
-    "check": "node build.cjs --check"
+    "check": "node build.cjs --check",
+    "version:sync": "node tools/release.cjs sync",
+    "version:check": "node tools/release.cjs check"
   },
   "devDependencies": {
     "esbuild": "^0.28.0"

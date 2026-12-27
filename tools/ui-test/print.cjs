@@ -1,0 +1,7 @@
+// Печать карточки дня: обычный и перегруженный день помещаются на один лист A4. OUT=папка — сохранить PDF
+const fs=require('fs'),os=require('os'),path=require('path'),cp=require('child_process'),out=process.env.OUT||os.tmpdir();
+require('./shot.cjs')(async open=>{let bad=0;for(const [name,n] of [['obychnyj',0],['peregruzhennyj',45]]){const p=await open({width:1280,height:800});await p.addScriptTag({path:__dirname+'/seed.js'});await p.evaluate(()=>__seed());
+ const r=await p.evaluate(async n=>{for(let i=0;i<n;i++)dayplan.push({kind:'task',id:'пд'+i,mode:'once',date:todayKey(),from:todayKey(),to:todayKey(),times:i%3?[]:[String(7+i%15).padStart(2,'0')+':30'],text:'Дело номер '+i+' с длинным описанием, чтобы проверить перенос строк',createdAt:1});saveDayPlan();if(n&&dcBuild(todayKey()).total<n)throw Error('дела не попали в карточку');const x=await dcPdf(todayKey()),b=await x.pdf.build();return{cut:x.cut,size:x.size,total:dcBuild(todayKey()).total,b64:await blobToBase64(b)}},n);
+ const f=path.join(out,'kartochka_'+name+'.pdf');fs.writeFileSync(f,Buffer.from(r.b64.split(',').pop(),'base64'));const i=cp.execFileSync('pdfinfo',[f]).toString(),pages=+i.match(/Pages:\s+(\d+)/)[1],a4=/595\S* x 84[12]/.test(i),t=cp.execFileSync('pdftotext',['-layout',f,'-']).toString();
+ const ok=pages===1&&a4&&r.size>=9&&(!r.cut||/не поместилось/.test(t))&&!p.errs.length;if(!ok)bad++;console.log(ok?'ok  ':'СБОЙ',name,'листов',pages,a4?'A4':i,'буквы',r.size,'дел',r.total,'не поместилось',r.cut,p.errs);await p.context().close();}
+ if(bad)process.exitCode=1;});

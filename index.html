@@ -37,15 +37,21 @@
     <!-- Ядро: значки, настройки, тема и масштаб применяются до отрисовки, чтобы не было мигания -->
     <script src="js/icons.js"></script>
     <script src="js/icons-line.js"></script>
+    <script src="js/icons3d.js"></script>
     <script src="js/dnd-icons.js"></script>
     <script src="js/core.js"></script>
     <script src="js/store.js"></script>
+    <script src="js/design.js"></script>
     <script src="js/theme.js"></script>
     <link rel="stylesheet" href="css/fluent.css">
     <link rel="stylesheet" href="css/desktop-next.css">
     <link rel="stylesheet" href="css/dashboard.css">
     <link rel="stylesheet" href="css/finance.css">
     <link rel="stylesheet" href="css/unified-nav.css">
+    <link rel="stylesheet" href="css/imoney.css">
+    <link rel="stylesheet" href="css/life3.css">
+    <link rel="stylesheet" href="css/release3.css">
+    <link rel="stylesheet" href="css/hubtree.css">
 </head>
 <body>
 
@@ -319,7 +325,7 @@
                 <header class="page-head">
                     <div class="page-head-t"><div class="dnd-kicker" id="td-date"></div><h1 class="page-title">Мой день</h1></div>
                 </header>
-                <h2 id="un-greeting"></h2><div class="un-toolbar"><button type="button" class="btn btn-primary" data-u-add><i data-i="add"></i>Добавить</button><button type="button" class="btn" id="td-summary"><i data-i="today"></i>Хронология и итоги</button><button type="button" class="btn" data-u-cards><i data-i="tune"></i>Карточки</button></div>
+                <h2 id="un-greeting"></h2><div class="un-toolbar"><button type="button" class="btn btn-primary" data-u-add><i data-i="add"></i>Добавить</button><button type="button" class="btn" id="td-summary"><i data-i="today"></i>Хронология и итоги</button><button type="button" class="btn" data-u-cards><i data-i="tune"></i>Карточки</button><button type="button" class="btn" id="td-minimal" aria-pressed="false">Кратко</button></div>
                 <div id="td-body"></div>
             </section>
 
@@ -797,6 +803,7 @@
             <section id="work" class="tab" data-tab="work"><header class="page-head"><h1 class="page-title">Учёт работы</h1></header>
             <div class="un-toolbar">                    <button type="button" class="btn" id="wk-rate-new"><i data-i="payments"></i>Расценка</button>
 <button type="button" class="btn btn-primary" data-u-tab="day-cal">Рабочие записи в календаре</button></div>
+                <div id="wp-body"></div>
                 <div class="card" id="wk-rates-card">
                     <h3 class="card-title"><span class="ico"><i data-i="payments"></i></span><span class="ttl">Стоимость моей работы</span><span class="badge" id="wk-rates-badge"></span>
                         <button type="button" class="icon-btn card-toggle" aria-label="Свернуть или развернуть блок"><i data-i="expand_less"></i></button></h3>
@@ -818,8 +825,8 @@
 
 </section>
             <section id="project-hub" class="tab" data-tab="project-hub"><header class="page-head"><h1 class="page-title">Мои проекты</h1></header>
+              <div id="pj-body"></div>
               <div class="card"><div class="card-body"><h2 id="un-map-name">Карта проектов</h2><p id="un-map-stats" class="hint"></p><div class="btn-group"><button type="button" class="btn btn-primary" data-u-map-open>Открыть карту</button><button type="button" class="btn" data-u-map-pick>Выбрать существующую</button><button type="button" class="btn" data-u-map-new>Новая карта / блок</button></div></div></div>
-              <div class="un-projects" id="un-project-list"></div>
             </section>
             <!-- ===================== МОЙ ДЕНЬ: КАЛЕНДАРЬ ===================== -->
             <section id="day-cal" class="tab" data-tab="day-cal">
@@ -857,6 +864,7 @@
                     <button type="button" class="btn btn-text" id="dy-today">Сегодня</button>
                 </div>
                 <div class="chips dy-mood" id="dy-mood" role="group" aria-label="Настроение дня"></div>
+                <div id="dy-short"></div>
                 <div class="dy-tools" id="dy-tools" role="toolbar" aria-label="Оформление текста">
                     <button type="button" data-cmd="bold" title="Жирный (Ctrl+B)" aria-label="Жирный"><b>Ж</b></button>
                     <button type="button" data-cmd="italic" title="Курсив (Ctrl+I)" aria-label="Курсив"><i style="font-style:italic;font-family:serif">К</i></button>
@@ -1019,7 +1027,8 @@
                 <div id="pp-list"></div>
             </section>
             <section id="finance" class="tab" data-tab="finance">
-                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">Мой день</div><h1 class="page-title">Финансы</h1></div></header>
+                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">iMoney</div><h1 class="page-title">Операции</h1></div></header>
+                <div class="im-bar im-fin-tools"><button type="button" class="btn btn-primary" data-im="receipt"><i data-i="photo_camera"></i>Чек</button><button type="button" class="btn" data-im="new"><i data-i="add"></i>С позициями и фото</button><button type="button" class="btn" data-im="export"><i data-i="download"></i>Выгрузить</button></div>
                 <div class="card"><div class="card-body">
                     <div class="fin-controls"><label>Период<select id="finance-period"><option value="month">Месяц</option><option value="today">Сегодня</option><option value="all">Всё время</option></select></label><label>Месяц<input type="month" id="finance-month"></label></div>
                     <div class="fin-grid"><div class="fin-metric income"><small>Доходы</small><strong id="finance-income">—</strong></div><div class="fin-metric expense"><small>Расходы</small><strong id="finance-expense">—</strong></div><div class="fin-metric"><small>Итог операций</small><strong id="finance-net">—</strong></div></div>
@@ -1039,7 +1048,64 @@
                 <div class="card"><h3 class="card-title">Журнал <span id="finance-count" class="count"></span></h3><div class="card-body">
                     <div class="fin-controls"><label>Фильтр<select id="finance-filter"><option value="all">Все операции</option><option value="income">Доходы</option><option value="expense">Расходы</option><option value="deleted">Удалённые</option></select></label><label>Поиск<input id="finance-query" type="search" placeholder="Категория, комментарий"></label></div><div id="finance-list"></div>
                 </div></div>
-                <div class="card"><h3 class="card-title">Перенос из My Money</h3><div class="card-body"><p class="hint">В My Money сохраните JSON-копию и выберите её здесь. Предварительный просмотр не изменяет данные; импорт добавляет только новые операции. Подписки и цели пока остаются в My Money.</p><label>Файл JSON<input type="file" id="finance-import-file" accept=".json,application/json"></label><p id="finance-import-info" class="fin-import-info" role="status"></p><div class="btn-group"><button type="button" class="btn btn-primary" id="finance-import-apply" disabled>Импортировать операции</button><button type="button" class="btn" id="finance-export">Экспорт журнала JSON</button></div></div></div>
+                <div class="card"><h3 class="card-title">Перенос данных</h3><div class="card-body"><p class="hint">My Money, «Мое_подписки», таблица Excel или CSV, выписка банка. Сначала показывается, что нашлось, и только потом записи добавляются.</p><div class="btn-group"><button type="button" class="btn btn-primary" data-im="import"><i data-i="cloud_download"></i>Перенести в iMoney</button><button type="button" class="btn" id="finance-export">Экспорт журнала JSON</button></div></div></div>
+            </section>
+            <section id="fin-overview" class="tab" data-tab="fin-overview">
+                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">iMoney</div><h1 class="page-title">Обзор</h1></div></header>
+                <div id="im-overview"></div>
+            </section>
+            <section id="fin-prices" class="tab" data-tab="fin-prices">
+                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">iMoney</div><h1 class="page-title">Товары и цены</h1></div></header>
+                <div id="im-products"></div>
+            </section>
+            <section id="fin-inflation" class="tab" data-tab="fin-inflation">
+                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">iMoney</div><h1 class="page-title">Личная инфляция</h1></div></header>
+                <div id="im-inflation"></div>
+            </section>
+            <section id="fin-subs" class="tab" data-tab="fin-subs">
+                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">iMoney</div><h1 class="page-title">Подписки</h1></div></header>
+                <div id="im-subs"></div>
+            </section>
+            <section id="fin-plans" class="tab" data-tab="fin-plans">
+                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">iMoney</div><h1 class="page-title">Бюджеты и цели</h1></div></header>
+                <div id="im-plans"></div>
+            </section>
+            <section id="day-card" class="tab" data-tab="day-card">
+                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">Мой день</div><h1 class="page-title">Карточка дня</h1></div></header>
+                <div class="im-bar"><button type="button" class="icon-btn" data-dc="prev" aria-label="Предыдущий день"><i data-i="chevron_left"></i></button><b id="dc-title"></b><input type="date" id="dc-date" aria-label="Выбрать день"><button type="button" class="icon-btn" data-dc="next" aria-label="Следующий день"><i data-i="chevron_right"></i></button><button type="button" class="btn" data-dc="today">Сегодня</button><span class="im-grow"></span><button type="button" class="btn" data-dc="add"><i data-i="add"></i>Дело</button></div>
+                <div class="im-cols dc-cols"><div id="dc-body"></div><div id="dc-archive"></div></div>
+            </section>
+            <section id="day-food" class="tab" data-tab="day-food">
+                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">Мой день</div><h1 class="page-title">Питание</h1></div></header>
+                <div id="food-body"></div>
+            </section>
+            <section id="timeline" class="tab" data-tab="timeline">
+                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">Мой день</div><h1 class="page-title">Хронология</h1></div></header>
+                <div id="timeline-body"></div>
+            </section>
+            <section id="wellness" class="tab" data-tab="wellness">
+                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">Дневники</div><h1 class="page-title">Самочувствие</h1></div></header>
+                <div id="well-body"></div>
+            </section>
+            <section id="med-stock" class="tab" data-tab="med-stock">
+                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">Здоровье</div><h1 class="page-title">Остатки и пропуски</h1></div></header>
+                <div id="stock-body"></div>
+            </section>
+            <section id="books" class="tab" data-tab="books">
+                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">Медиатека</div><h1 class="page-title">Книги</h1></div><button type="button" class="btn btn-primary" data-lf="bknew"><i data-i="add"></i>Книга</button></header>
+                <div id="books-body"></div>
+            </section>
+            <section id="project-map" class="tab" data-tab="project-map">
+                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">Проекты</div><h1 class="page-title">Карта связей</h1></div></header>
+                <div id="pm-body"></div>
+            </section>
+            <section id="fin-compare" class="tab" data-tab="fin-compare">
+                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">iMoney</div><h1 class="page-title">Магазины</h1></div></header>
+                <div id="im-compare"></div>
+            </section>
+            <section id="fin-report" class="tab" data-tab="fin-report">
+                <header class="page-head"><div class="page-head-t"><div class="dnd-kicker">iMoney</div><h1 class="page-title">Отчёты</h1></div></header>
+                <div id="im-report"></div>
             </section>
             <section id="day-summary" class="tab" data-tab="day-summary">
                 <header class="page-head">
@@ -1074,19 +1140,21 @@
             </section>
 
             <!-- ===================== НАСТРОЙКИ ===================== -->
+            <!-- ===================== ПЕРСОНАЛИЗАЦИЯ (js/look.js) ===================== -->
+            <section id="look" class="tab" data-tab="look"><header class="page-head"><h1 class="page-title">Персонализация</h1></header><div id="lk-body"></div></section>
             <section id="settings" class="tab" data-tab="settings">
                 <header class="page-head"><h1 class="page-title">Настройки</h1></header>
 
                 <div class="card" id="bridge-card">
                     <h3 class="card-title"><span class="ico"><i data-i="link"></i></span><span class="ttl">ChatGPT · iLife MCP</span></h3>
                     <div class="card-body">
-                        <p class="hint">Личный сервер. Разрешайте только нужные разделы; входящие записи сохраняются после вашего подтверждения или автоматически при включении «Авто». Для лекарств всегда нужно подтверждение. Данные не отправляются, пока доступ не включён. Разрешение чтения включает отправку выбранных записей на ваш сервер, даже если дневник закрыт локальным PIN. Для приватного сервера ChatGPT Sites ключ не требуется: откройте его окно и разрешите связь. Оставляйте это окно открытым при синхронизации.</p>
+                        <p class="hint">Личный сервер. Разрешайте только нужные разделы; входящие записи сохраняются после вашего подтверждения или автоматически при включении «Без вопроса». Для лекарств всегда нужно подтверждение. Данные не отправляются, пока доступ не включён. Разрешение чтения включает отправку выбранных записей на ваш сервер, даже если дневник закрыт локальным PIN. Для приватного сервера ChatGPT Sites ключ не требуется: откройте его окно и разрешите связь. Оставляйте это окно открытым при синхронизации.</p>
                         <label class="field-label" for="bridge-url">HTTPS-адрес сервера</label><input type="url" id="bridge-url" placeholder="https://ilife.example.com" autocomplete="off">
                         <label class="field-label" for="bridge-key">Ключ устройства (только для собственного MCP-сервера)</label><input type="password" id="bridge-key" placeholder="Ключ из конфигурации сервера" autocomplete="off">
                         <div class="btn-group"><button type="button" class="btn btn-primary" id="bridge-connect">Подключить</button><button type="button" class="btn" id="bridge-refresh">Обновить</button></div>
                         <p class="hint" id="bridge-status" aria-live="polite">Не подключено</p>
                         <label class="opt-row"><span>Разрешить ChatGPT доступ</span><input type="checkbox" class="switch" id="bridge-enabled"></label>
-                        <div id="bridge-grants" role="group" aria-label="Разрешения по разделам"></div>
+                        <p class="im-warn" id="bridge-old" hidden>Сервер старой версии: подписки, цены, статистика, изменение и удаление операций через ChatGPT появятся после его обновления. Остальное работает как раньше.</p><div id="bridge-grants" role="group" aria-label="Разрешения по разделам"></div>
                         <div class="btn-group"><button type="button" id="bridge-save" class="btn btn-primary">Применить разрешения</button><button type="button" id="bridge-disconnect" class="btn">Отозвать доступ</button></div>
                         <h4>Входящие записи</h4><div id="bridge-queue"><p class="hint">Подключите сервер, чтобы посмотреть очередь.</p></div>
                         <details><summary>Журнал операций</summary><pre id="bridge-log" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>
@@ -1100,7 +1168,7 @@
                     <div class="card-body">
                         <p class="hint">Два способа переносить записи между устройствами, можно включить любой или оба.<br><b>Аккаунт</b> — общий вход для моих сайтов, хранит только записи.<br><b>Google Диск</b> — записи и ваши файлы (фото, голос, песни) в папке «iLife», плюс еженедельная копия.</p>
                 <div class="sync-part" id="account-card">
-                    <h4>Аккаунт <span class="badge" id="acct-badge">Не выполнен</span></h4><div id="acct-box"></div>
+                    <h4>Аккаунт <span class="badge" id="acct-badge">Не выполнен</span></h4><div id="acct-box"></div><div id="sync-guard"></div>
                 </div>
 
                 <!-- Google: вход и синхронизация с Google Диском (js/gdrive.js) -->
@@ -1274,9 +1342,11 @@
 
                 <!-- Темы Android -->
                 <div class="card" id="look-card">
-                    <h3 class="card-title"><span class="ico"><i data-i="palette"></i></span><span class="ttl">Темы оформления Android</span>
+                    <h3 class="card-title"><span class="ico"><i data-i="palette"></i></span><span class="ttl">Оформление</span>
                         <button type="button" class="icon-btn card-toggle" aria-label="Свернуть или развернуть блок"><i data-i="expand_less"></i></button></h3>
                     <div class="card-body">
+                        <button type="button" class="btn btn-primary" data-tab="look" id="lk-open"><i data-i="palette"></i>Персонализация: темы, цвета, размеры</button>
+                        <div class="sp-section" style="margin-top:20px"><i data-i="palette"></i> Прежние темы</div>
                         <div class="theme-grid" id="theme-grid"></div>
                         <div class="sp-section" style="margin-top:20px"><i data-i="text_fields"></i> Шрифт</div>
                         <div class="font-grid" id="font-grid"></div>
@@ -1314,7 +1384,7 @@
                 <div class="card" id="update-center-card">
                     <h3 class="card-title"><span class="ico"><i data-i="system_update"></i></span><span class="ttl">Обновления iLife Desktop</span></h3>
                     <div class="card-body">
-                        <div class="wk-tiles"><div><small>Версия веб-приложения</small><b class="app-ver">2.23.5</b></div><div><small>Установленная версия Windows</small><b id="upd-current">—</b></div><div><small>Последняя версия Windows</small><b id="upd-latest">—</b></div></div>
+                        <div class="wk-tiles"><div><small>Версия веб-приложения</small><b class="app-ver">2.23.4</b></div><div><small>Установленная версия Windows</small><b id="upd-current">—</b></div><div><small>Последняя версия Windows</small><b id="upd-latest">—</b></div></div>
                         <p id="upd-status" class="hint" role="status">Проверка доступности...</p>
                         <div class="btn-group"><button type="button" class="btn" id="upd-check">Проверить версию</button><button type="button" class="btn btn-primary" id="upd-cloud">Обновить из облака</button><button type="button" class="btn" id="upd-manual">Выбрать файл EXE</button></div>
                         <p class="hint">Обновление Windows выполняется поверх установленной программы. Файл проверяется по размеру и SHA-256 официального релиза; запуск установщика требует подтверждения. Для ручной проверки нужен интернет. Перед установкой рекомендуется сохранить копию записей; для полной копии, включая локальные медиа, закройте iLife и скопируйте папку %LOCALAPPDATA%\iLife Lite.</p>
@@ -1327,6 +1397,7 @@
                     <div class="card-body">
                         <p class="hint" id="apk-state"></p>
                         <div class="btn-group" style="margin-top:0.5rem"><button type="button" class="btn btn-primary" id="apk-allow">Разрешить</button><button type="button" class="btn" id="apk-test">Проверить</button><button type="button" class="btn" id="apk-settings">Настройки Android</button></div>
+                        <div id="apk-health"></div>
                         <div id="apk-update" style="margin-top:0.75rem"></div>
                         <p class="instr-row"><button type="button" class="linkbtn instr-link" data-instr="instr-apk"><i data-i="help"></i>Приложение для Android — инструкция</button></p>
                     </div>
@@ -1352,6 +1423,7 @@
                 </div>
 
                 <!-- Данные -->
+                <div class="card" id="ai-center-card"><h3 class="card-title"><span class="ico"><i data-i="auto_awesome"></i></span><span class="ttl">Центр ИИ</span></h3><div class="card-body" id="ai-center-body"></div></div>
                 <div class="card" id="data-card">
                     <h3 class="card-title"><span class="ico"><i data-i="backup"></i></span><span class="ttl">Данные</span>
                         <button type="button" class="icon-btn card-toggle" aria-label="Свернуть или развернуть блок"><i data-i="expand_less"></i></button></h3>
@@ -1359,11 +1431,23 @@
                         <p class="hint" id="data-info" style="margin-bottom:8px"></p>
                         <p class="hint" id="data-last" style="margin-bottom:8px"></p>
                         <p class="hint" style="margin-bottom:12px">Без входа через Google всё хранится только в этом браузере, поэтому время от времени сохраняйте копию: в ней идеи, дела, фильмы, настройки и все вложения (ключей от сервисов кино в копии нет). С подключённым Google Диском копия — просто запасной вариант.</p>
+                        <label class="im-inline bk-pass">Пароль для копии (необязательно) <input type="password" id="bk-pass" autocomplete="new-password"></label>
                         <div class="btn-group">
                             <button type="button" class="btn" id="data-backup"><i data-i="download"></i>Сохранить копию</button>
                             <button type="button" class="btn" id="data-restore"><i data-i="restore"></i>Загрузить копию</button>
                         </div>
                         <input type="file" id="data-file" accept=".json,application/json" hidden>
+                        <h4 class="data-sub">Полная копия с файлами</h4>
+                        <p class="hint">Все записи, фотографии, аудио, видео, обложки и чеки в ZIP. Большая копия делится на части. Страницы «Комиксов» сохраняются отдельно, внутри самого раздела.</p>
+                        <div class="btn-group"><button type="button" class="btn btn-primary" id="full-backup"><i data-i="download"></i>Сохранить всё</button><button type="button" class="btn" id="full-restore"><i data-i="restore"></i>Восстановить</button></div>
+                        <input type="file" id="full-file" accept=".zip,application/zip" multiple hidden>
+                        <h4 class="data-sub">Снимки на этом устройстве</h4>
+                        <p class="hint">Снимок хранит все записи без файлов. iLife делает его перед обновлением и перед восстановлением. В интернет снимки не отправляются. «Сверить» покажет, всё ли на месте после обновления.</p>
+                        <div class="im-bar"><button type="button" class="btn" data-bk="new"><i data-i="backup"></i>Сделать снимок</button><label class="im-inline">Автоматически <select id="bk-every"><option value="day">раз в день</option><option value="week">раз в неделю</option><option value="off">выключено</option></select></label></div>
+                        <div id="bk-list"></div><div id="bk-conflicts"></div>
+                        <h4 class="data-sub">Возврат на прежнюю версию</h4>
+                        <p class="hint">Вернуться можно только на 2.23.5: она читает хранилище 3.0. В 2.23.4 и старше часть операций не видна.</p>
+                        <div class="btn-group"><button type="button" class="btn" data-bk="rollback"><i data-i="history"></i>Что будет видно после возврата</button></div>
                         <h4 class="data-sub">Копии на Google Диске</h4>
                         <p class="hint">Раз в неделю, когда подключён Google Диск, iLife кладёт в папку «iLife/Копии» отдельный файл с датой и хранит 8 последних. В них только записи, без фото и файлов.</p>
                         <p class="hint" id="week-bk-info"></p>
@@ -1387,7 +1471,12 @@
                         <p class="hint" style="margin-bottom:16px"><b>Не для коммерческого использования:</b> приложение создано только для личных, некоммерческих целей — его нельзя продавать, сдавать в аренду или использовать в бизнесе. Логотип (папка «iLife ’09») — сторонняя картинка, права на неё принадлежат её владельцам; он используется здесь только в личных целях.</p>
 
                         <div id="changelog" class="changelog">
-                        <div class="cl-version"><h4>2.23.5 <span class="cl-tag">Безопасный откат</span></h4><ul><li>После возврата с тестовой 3.0 видны все финансовые операции, включая старые.</li></ul></div>
+                        <div class="cl-version"><h4>3.0.0 <span class="cl-tag">Стабильный выпуск</span></h4><ul><li><b>Программа Windows целиком:</b> iLife лежит на компьютере и открывается без интернета. Записи, вход и настройки 2.x остаются на месте.</li><li><b>Перенос в iMoney:</b> My Money (операции, подписки, цели, категории, покупки, цены), «Мое_подписки», таблицы Excel и CSV, выписка банка.</li><li><b>Подписки:</b> каталог сервисов, пробный период, история цены, поиск по операциям и сообщениям банка, страница отмены, оплата без повторов.</li><li><b>Регулярные платежи и зарплата</b> отдельно от подписок, цели с историей накоплений, дневной предел расходов.</li><li><b>Обзор iMoney:</b> блоки можно переставлять, скрывать и расширять; для раздела можно включить свой цвет.</li><li><b>Проекты:</b> карточка со статусом, версией, прогрессом, задачами, идеями, ссылками, файлами и историей. У идей появились состояния и архив.</li><li><b>Учёт работы:</b> фотографирование, сканирование, страницы и упаковка книг, план на день, быстрые кнопки, итоги и график.</li><li><b>«Мой день»:</b> общий прогресс, быстрая запись, работа, самочувствие, проекты, отметка всех дел сразу.</li><li><b>Обновление:</b> скачивание с отменой и повтором после обрыва, проверка адреса, размера и SHA-256, копия записей перед установкой.</li><li><b>Android:</b> виджет iMoney на главный экран, кнопки оценок удобного размера.</li><li><b>Установщик:</b> новая версия и копии сверяются по SHA-256, без проверенной копии обновление не начинается.</li><li><b>ChatGPT:</b> проекты, папки идей, подписки и изменение дел. Новые разделы закрыты, пока вы их не откроете; перед сохранением видно «было → станет», ведётся журнал.</li></ul></div>
+                        <div class="cl-version"><h4>3.0.0-rc.3 <span class="cl-tag">Новое оформление</span></h4><ul><li>Чёрно-оранжевый интерфейс Hub Tree: спокойные поверхности, тонкие линии и значки, рабочая область по центру.</li><li>На компьютере все разделы собраны в дерево слева: группы сворачиваются, строку можно найти по названию, правая кнопка мыши закрепляет её в избранном, ширина меняется мышью.</li><li>Новая страница «Персонализация»: восемь тем и Neon Tangerine, 14 акцентов и любой свой цвет, плотность, размеры, анимации, расписание, свои темы с сохранением в файл и отменой.</li><li>Программа для Windows понимает общую тему Hub Tree. Без Hub iLife оформляется сама.</li><li>В настройке карточек «Моего дня» появилась кнопка «Вернуть исходное расположение».</li><li>Прежние темы остались: Настройки → «Оформление». Записи, адреса страниц и синхронизация не менялись.</li></ul></div>
+                        <div class="cl-version"><h4>3.0.0-rc.2 <span class="cl-tag">Кандидат в выпуск</span></h4><ul><li>Если защищённое место в аккаунте или на Google Диске недоступно, iLife ничего не отправляет в облако и говорит об этом. Раньше обмен тихо продолжался без защиты.</li><li>Если Google Диск не показал историю версий файла, iLife предупреждает и сливает записи заново.</li><li>Если снимок перед обновлением не получился, обмен с облаком ждёт, пока вы не сохраните копию.</li><li>«Сверить» у снимка: сколько записей было до обновления, сколько стало и чего не хватает.</li></ul></div>
+                        <div class="cl-version"><h4>3.0.0-rc.1 <span class="cl-tag">Кандидат в выпуск</span></h4><ul><li>Защищённая копия записей в аккаунте и на Google Диске: старые версии iLife не могут её затереть. Если такая версия ещё работает на другом устройстве, iLife об этом скажет.</li><li>Восстановление из копии — всё или ничего: при обрыве или нехватке места сами возвращаются прежние записи. В копию вошли настройки разделов.</li><li>«Что будет видно после возврата»: сколько записей останется в данных, но не будет показано в 2.23.5.</li><li>Android: пропущенное за время, пока телефон был выключен, приходит одним сообщением; подсказки про точные будильники и экономию батареи; меньше расход в фоне.</li><li>Windows: окно подстраивается под масштаб экрана, исправлен автозапуск, меньше памяти в трее.</li><li>ChatGPT: документы врача, самочувствие, питание и книги закрыты, пока вы не разрешите их отдельным переключателем.</li><li>iMoney: переводы между счетами в выгрузке стоят в своей колонке и не попадают в сумму; файл XLSX в разы меньше.</li></ul></div>
+                        <div class="cl-version"><h4>3.0.0-dev.2 <span class="cl-tag">Тестовая сборка</span></h4><ul><li>Новые разделы: «Питание», «Самочувствие» со своими показателями, «Остатки и пропуски» лекарств, «Хронология», «Книги», «Карта связей».</li><li>Идеи: папки внутри папок, история изменений с возвратом к прежнему тексту, связи с проектами, делами и книгами.</li><li>iMoney: сравнение магазинов, годовые отчёты, правка каждой строки чека перед сохранением. Чек без вашего подтверждения не записывается.</li><li>Поиск по всем разделам, выбор разделов и поиск по смыслу на вашем компьютере.</li><li>Локальный ИИ: разбор идей, сокращение с сохранением оригинала, разбор финансов, распознавание речи. Каждый результат вы подтверждаете сами.</li><li>Полная копия со всеми вложениями и восстановление с проверкой файлов.</li><li>Напоминания об оплате подписок и о заканчивающихся лекарствах.</li><li>ChatGPT: документы врача открываются отдельно от графика лекарств, доступ к личным разделам можно дать на срок, чтение попадает в журнал.</li></ul></div>
+                        <div class="cl-version"><h4>3.0.0-dev.1 <span class="cl-tag">Тестовая сборка</span></h4><ul><li>Исправлена потеря записей, добавленных во время синхронизации. Если одну запись изменили на двух устройствах, сохраняются обе версии.</li><li>iMoney: счета, переводы, возвраты, чеки с фотографии, каталог товаров с историей цен, личная инфляция, подписки, бюджеты и цели, выгрузка в CSV, XLSX и PDF.</li><li>Карточка дня из ваших дел: цели, обязательное, перенос, архив, печать на одном листе A4.</li><li>Снимки данных перед обновлением и по расписанию, проверка и пароль для копий.</li><li>Команды словами и локальный ИИ (Ollama, LM Studio): только черновики, запись после подтверждения.</li><li>ChatGPT: подписки, товары, статистика, изменение и удаление операций по отдельному разрешению (нужно обновить сервер).</li></ul></div>
                         <div class="cl-version"><h4>2.23.4 <span class="cl-tag">Сохранность записей</span></h4><ul><li>Запись, добавленная во время синхронизации, больше не исчезает.</li><li>Если два устройства сохраняют данные одновременно, остаются записи обоих.</li><li>Повреждённый снимок в облаке больше не затирается: iLife сообщит об ошибке, записи на устройстве останутся.</li></ul></div>
                         <div class="cl-version"><h4>2.23.1 <span class="cl-tag">Синхронизация идей</span></h4><ul><li>Папки проектов, включая пустые, передаются в подключённый личный мост ChatGPT. Ручное обновление отправляет свежий снимок и проверяет подтверждение сервера.</li></ul></div>
                         <div class="cl-version"><h4>2.23.0 <span class="cl-tag">Компактные панели</span></h4><ul><li>Папки проектов идей: создание, перенос, поиск и синхронизация.</li><li>Компактные рабочие пространства для широких экранов: кино, финансы, календарь, дневники, здоровье, проекты, заметки и настройки.</li><li>На телефоне сохраняется привычная компоновка. Данные, профили и облачные коллекции не меняются.</li></ul></div>
@@ -1837,6 +1926,9 @@
                             </ul></section>
                         </div>
                         <h4 class="lk-h"><i data-i="help"></i>Инструкции</h4>
+                        <details class="fold" id="instr-local-ai"><summary>Локальный ИИ: Ollama и LM Studio</summary><ol><li>Установите <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">Ollama</a> или <a href="https://lmstudio.ai" target="_blank" rel="noopener noreferrer">LM Studio</a> и запустите. В LM Studio откройте Developer и включите сервер.</li><li>Ollama: в переменной среды OLLAMA_ORIGINS укажите https://drakkkkon.github.io и перезапустите программу. LM Studio: включите CORS в настройках сервера.</li><li>Для видеокарты с 6 ГБ памяти подходят модели размером до 4,5 ГБ. Для текста: <code>ollama pull qwen3:4b-instruct</code>. Модель <code>qwen3:4b</code> без «instruct» долго рассуждает и часто не успевает ответить.</li><li>Для поиска по смыслу: <code>ollama pull embeddinggemma</code>.</li><li>В «Настройки → Центр ИИ» выберите программу, нажмите «Проверить связь» и выберите модели.</li></ol></details>
+                        <details class="fold" id="instr-local-stt"><summary>Распознавание речи на компьютере: whisper.cpp</summary><ol><li>Скачайте программу со страницы <a href="https://github.com/ggml-org/whisper.cpp/releases" target="_blank" rel="noopener noreferrer">whisper.cpp</a> и распакуйте в отдельную папку.</li><li>Скачайте модель <code>ggml-large-v3-turbo-q5_0.bin</code> на странице <a href="https://huggingface.co/ggerganov/whisper.cpp" target="_blank" rel="noopener noreferrer">ggerganov/whisper.cpp</a>, около 550 МБ. Модель base заметно хуже понимает русскую речь.</li><li>Запустите в этой папке: <code>whisper-server -m ggml-large-v3-turbo-q5_0.bin -l ru --port 8080</code></li><li>В «Настройки → Центр ИИ» в поле распознавания речи укажите адрес сервера и проверьте связь. Запись не уходит в интернет.</li></ol></details>
+                        <details class="fold" id="instr-firebase"><summary>Аккаунт: правило базы для iLife 3.0</summary><ol><li>Нужно, только если в «Синхронизации» написано, что защищённое место закрыто.</li><li>Откройте <a href="https://console.firebase.google.com/project/money99774/database/money99774-default-rtdb/rules" target="_blank" rel="noopener">правила базы Firebase</a> и скопируйте нынешний текст в отдельный файл: он нужен для возврата.</li><li>Внутри «users → $uid → apps», рядом с «ilife», добавьте блок «ilife3» из файла <b>firebase/ilife3.rules.json</b> (лежит в архиве версии). Остальное не меняйте.</li><li>Нажмите «Publish». Вернитесь в iLife и нажмите «Синхронизировать»: появится надпись «Защищённая копия включена».</li></ol></details>
                         <details class="fold" id="instr-google">
                             <summary><i data-i="help"></i>Google Диск: как подключить — пошагово</summary>
                             <div class="fold-body">
@@ -2332,7 +2424,24 @@
     <script src="js/dayplan.js"></script>
     <script src="js/diary.js"></script>
     <script src="js/extra.js"></script>
+    <script src="js/imoney-core.js"></script>
+    <script src="js/life-core.js"></script>
+    <script src="js/ocr.js"></script>
     <script src="js/finance.js"></script>
+    <script src="js/subs-core.js"></script>
+    <script src="js/money-import.js"></script>
+    <script src="js/imoney.js"></script>
+    <script src="js/imoney-plus.js"></script>
+    <script src="js/projects.js"></script>
+    <script src="js/work.js"></script>
+    <script src="js/daycard.js"></script>
+    <script src="js/ai-center.js"></script>
+    <script src="js/voice.js"></script>
+    <script src="js/imoney-more.js"></script>
+    <script src="js/life3.js"></script>
+    <script src="js/ideas-plus.js"></script>
+    <script src="js/ai-tools.js"></script>
+    <script src="js/full-backup.js"></script>
     <script src="js/today.js"></script>
     <script src="js/comics.js"></script>
     <script src="js/config.js"></script>
@@ -2353,6 +2462,8 @@
     <script src="js/bridge.js"></script>
     <script src="js/day-summary.js"></script>
     <script src="js/drawer.js"></script>
+    <script src="js/look.js"></script>
+    <script src="js/nav-tree.js"></script>
     <script src="js/unified-nav.js"></script>
     <script src="js/dashboard.js"></script>
     <script src="js/app.js"></script>

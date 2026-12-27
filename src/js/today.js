@@ -63,11 +63,18 @@ function tdMemories(today) {
     return out.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
 }
 function tdRow(on, data, title, sub) {
-    return '<label class="td-row' + (on ? ' is-done' : '') + '"><input type="checkbox" class="check" ' + data + (on ? ' checked' : '') + '><span><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></label>';
+    return '<label class="td-row' + (on ? ' is-done' : '') + '"><input type="checkbox" class="check" ' + data + (on ? ' checked' : '') + '><span><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' + (/^data-(task|some)=/.test(data) ? '<button type="button" class="icon-btn" data-td-menu="' + (data.startsWith('data-some') ? data.slice(11, -1) + '||' : data.slice(11, -1)) + '" aria-label="Перенести, изменить">' + ic('more_horiz') + '</button>' : '') + '</label>';
 }
 function tdCard(icon, title, body, tab) {
     return '<div class="card td-card"><h3 class="card-title"><span class="ico">' + ic(icon) + '</span><span class="ttl">' + title + '</span>' +
         (tab ? '<button type="button" class="icon-btn" data-go="' + tab + '" aria-label="Открыть раздел «' + title + '»">' + ic('chevron_right') + '</button>' : '') + '</h3><div class="card-body">' + body + '</div></div>';
+}
+// Дела на сегодня, которые ещё не отмечены
+const tdOpen = today => wkItemsOn(today).filter(d => !d.done);
+function tdAll() {
+    const today = todayKey(), list = tdOpen(today).map(d => [d.task.id, d.time]); if (!list.length) return;
+    const set = on => { list.forEach(([id, tm]) => { const t = wkById(id); if (t) wkSetDone(t, today, tm, on); }); saveDayPlan(); renderToday(); };
+    set(true); toast('Отмечено дел: ' + list.length, { action: 'Отменить', ms: 9000, onAction: () => set(false) });
 }
 function renderToday() {
     const host = $('#td-body'); if (!host) return;
@@ -79,22 +86,27 @@ function renderToday() {
     const mine = wkItemsOn(today).map(d => task(d, today, d.time === '*' ? '' : d.time));
     const some = wkList('task').filter(t => t.mode === 'someday' && (!t.doneAt || dayKey(t.doneAt) === today))
         .map(t => tdRow(!!t.doneAt, 'data-some="' + esc(t.id) + '"', t.text, 'без срока'));
-    const rows = late.concat(mine, some);
-    html += tdCard('task_alt', 'Дела', rows.join('') || '<p class="hint">На сегодня дел нет.</p>', 'day-plan') + '<button type="button" class="btn" id="td-add">' + ic('add') + 'Добавить дело</button>';
-    const doses = medDosesOn(today);
+    const rows = late.concat(mine, some), dayDone = wkItemsOn(today), doses = medDosesOn(today), habits = exList('habit');
+    const marks = dayDone.map(d => d.done).concat(doses.map(d => !!d.taken), habits.map(h => hbMarks(h.id).has(today))), nDone = marks.filter(Boolean).length;   // общий прогресс: дела, лекарства, привычки
+    html += '<div class="td-progress"' + (marks.length ? '' : ' hidden') + '><span>Прогресс дня: ' + nDone + ' из ' + marks.length + '</span><i><u style="width:' + (marks.length ? nDone / marks.length * 100 : 0) + '%"></u></i></div>';
+    imSubsDue(today).forEach(s => rows.push('<div class="td-row"><span class="dc-dot"></span><span><b>' + (s.flow === 'income' ? 'Доход: ' : 'Оплата: ') + esc(s.name) + '</b><small>' + esc(imCur(s.amountMinor, s.currency) + ' · ' + imDate(s.next)) + '</small></span><button type="button" class="btn" data-im="pay:' + esc(s.id) + '">Записать</button></div>'));
+    html += tdCard('task_alt', 'Дела', (rows.join('') || '<p class="hint">На сегодня дел нет.</p>') + (tdOpen(today).length > 1 ? '<button type="button" class="btn" id="td-all">' + ic('check') + 'Отметить все дела</button>' : ''), 'day-plan') + '<button type="button" class="btn" id="td-add">' + ic('add') + 'Добавить дело</button>';
     if (doses.length) html += tdCard('medication', 'Лекарства', doses.map(d => tdRow(d.taken, 'data-med="' + esc(d.key) + '"', d.plan.drug, [d.time, d.plan.dose, d.plan.note].filter(Boolean).join(' · '))).join(''), 'med-schedule');
-    const habits = exList('habit');
     if (habits.length) html += tdCard('repeat_habit', 'Привычки', habits.map(h => tdRow(hbMarks(h.id).has(today), 'data-habit="' + esc(h.id) + '"', h.name, '')).join(''), 'day-habits');
     const dates = exList('person').map(p => ({ p, next: ppNext(p, today) })).filter(x => medDaysBetween(today, x.next) <= 7).sort((a, b) => a.next.localeCompare(b.next));
-    if (dates.length) html += tdCard('cake', 'Ближайшие даты', dates.map(x => '<p class="td-line"><b>' + esc(x.p.name) + '</b> — ' + esc(ppWhat(x.p, x.next)) + ', ' + ppIn(medDaysBetween(today, x.next)) + '</p>').join(''), 'day-people');
+    const soon = wkList('task').filter(t => t.mode === 'once' && t.date > today && medDaysBetween(today, t.date) <= 7 && !wkAllDone(t)).sort((a, b) => (a.date + (a.times[0] || '')).localeCompare(b.date + (b.times[0] || ''))).slice(0, 6);
+    if (dates.length || soon.length) html += tdCard('event', 'Ближайшие события', soon.map(t => '<p class="td-line"><b>' + esc(t.text) + '</b> — ' + esc(fmtDayKey(t.date, false) + (t.times[0] ? ', ' + t.times[0] : '')) + '</p>').join('') + dates.map(x => '<p class="td-line"><b>' + esc(x.p.name) + '</b> — ' + esc(ppWhat(x.p, x.next)) + ', ' + ppIn(medDaysBetween(today, x.next)) + '</p>').join(''), 'day-people');
     const mem = tdMemories(today);
     if (mem.length) html += tdCard('history', 'В этот день', mem.map(m => '<button type="button" class="chat-pick" data-mem="' + m.go + '|' + m.date + '">' + ic(m.icon) + '<span><b>' + esc(fmtDayKey(m.date, true)) + '</b><small>' + esc(m.text.slice(0, 140)) + '</small></span></button>').join(''), '');
     host.innerHTML = html;
     if(document.documentElement.dataset.unified==='true')unHomeArrange();
 }
 function initToday() {
+    const min = $("#td-minimal"), setMin = on => { document.documentElement.dataset.minimal = on; min.setAttribute("aria-pressed", on); min.textContent = on ? "Показать всё" : "Кратко"; };
+    if (min) { setMin(LS.get("today_minimal", false)); min.onclick = () => { const on = !LS.get("today_minimal", false); LS.set("today_minimal", on); setMin(on); }; }
     const host = $('#td-body'); if (!host) return;
     host.addEventListener('change', e => {
+        if (!e.target.matches('input[type=checkbox]')) return;   // текст быстрой записи не должен перерисовывать страницу под нажатой кнопкой
         const d = e.target.dataset, on = e.target.checked;
         if (d.task) { const [id, day, time] = d.task.split('|'); const t = wkById(id); if (t) { wkSetDone(t, day, time, on); saveDayPlan(); } }
         else if (d.some) { const t = wkById(d.some); if (t) { if (on) t.doneAt = Date.now(); else delete t.doneAt; saveDayPlan(); } }
@@ -104,7 +116,8 @@ function initToday() {
     });
     host.addEventListener('click', e => {
         const go = e.target.closest('[data-go]'), mem = e.target.closest('[data-mem]');
-        if (e.target.closest('#td-add')) wkTaskSheet(null, { date: todayKey(), onSave: renderToday });
+        if (e.target.closest('#td-all')) tdAll();
+        else if (e.target.closest('#td-add')) wkTaskSheet(null, { date: todayKey(), onSave: renderToday });
         else if (go) showTab(go.dataset.go);
         else if (mem) { const [tab, date] = mem.dataset.mem.split('|'); if (tab === 'diary') { dyDay = date; showTab('diary'); } else { showTab('ideas'); const q = $('#idea-search'); q.value = fmtDateShort(keyToMs(date)); q.dispatchEvent(new Event('input')); } }
     });
@@ -149,6 +162,7 @@ const TRASH_TTL = 30 * 86400000;
 let trash = LS.get('trash', []);
 if (!Array.isArray(trash)) trash = [];
 const TRASH_NAMES = { ideas: 'Идея', todos: 'Покупка', movies: 'Кино', scripts: 'Сценарий', dnd: 'Игра ДНД', meds: 'Лекарства', diary: 'Дневник', dayplan: 'Мой день', extra: 'Привычки и даты' };
+const TRASH_KINDS = { food: 'Питание', wellness: 'Самочувствие', wellness_param: 'Параметр самочувствия', med_stock: 'Остаток лекарства', book: 'Книга', finance_tx: 'Операция iMoney', fin_product: 'Товар', fin_sub: 'Подписка', fin_account: 'Счёт', fin_budget: 'Бюджет', fin_goal: 'Цель', fin_save: 'Накопление', fin_cat: 'Категория', project: 'Проект', daycard: 'Карточка дня' };
 function trashSave() { LS.set('trash', trash); }
 // Вызывается из gStamp, когда запись пропала из списка (js/gdrive.js)
 function trashPut(list, json) {
@@ -156,6 +170,7 @@ function trashPut(list, json) {
     const item = JSON.parse(json);
     if (list === 'todos' && wkById('wtm_' + item.id)) return;   // перенос в «Мой день», а не удаление
     if (list === 'dayplan' && !['task', 'rate', 'log'].includes(item.kind)) return;
+    if (list === 'extra' && ['idea_rev', 'link', 'mappos', 'folder_gone', 'med_skip'].includes(item.kind)) return;   // служебные записи 3.0: корзина не нужна
     if (list === 'extra' && item.kind === 'mark' && extra.some(x => x.id === item.habit)) return;   // просто сняли отметку
     const id = 'tr_' + list + '_' + item.id;
     trash = trash.filter(x => x.id !== id);
@@ -193,6 +208,7 @@ async function trashDrop(items) {
     const refs = new Set();
     items.forEach(t => { mediaRefs([t.item]).forEach(id => refs.add(id)); if (t.list === 'dnd' && typeof dndMediaRefs === 'function') dndMediaRefs([t.item]).forEach(id => refs.add(id)); });
     trash = trash.filter(x => !gone.has(x)); trashSave();
+    const forgot = items.filter(t => t.list === 'ideas').map(t => t.item.id); if (forgot.length && typeof ideaForget === 'function' && ideaForget(forgot)) LS.set('extra', extra);
     cloudLocalChanged();
     const used = gAllMediaRefs();
     for (const id of refs) if (!used.has(id)) await BlobDB.del(id);
@@ -206,7 +222,7 @@ function renderTrashCard() {
     const list = trash.filter(t => !(t.list === 'extra' && t.item.kind === 'mark') && !(t.list === 'diary' && lkLocked('diary'))).sort((a, b) => b.at - a.at);
     $('#trash-badge').textContent = list.length ? String(list.length) : '';
     box.innerHTML = '<p class="hint">Удалённое хранится 30 дней. Песни, фото и видео «Мое_совсек», сообщения и отдельные вложения, убранные из записи, в корзину не попадают.</p>' +
-        (list.length ? list.slice(0, 100).map(t => '<div class="tr-row" data-id="' + esc(t.id) + '"><span><b>' + esc(trashTitle(t)) + '</b><small>' + TRASH_NAMES[t.list] + ' · удалено ' + esc(fmtDate(t.at)) + '</small></span>' +
+        (list.length ? list.slice(0, 100).map(t => '<div class="tr-row" data-id="' + esc(t.id) + '"><span><b>' + esc(trashTitle(t)) + '</b><small>' + (TRASH_KINDS[t.item.kind] || TRASH_NAMES[t.list]) + ' · удалено ' + esc(fmtDate(t.at)) + '</small></span>' +
             '<button type="button" class="btn" data-tr="back">Вернуть</button><button type="button" class="icon-btn is-danger" data-tr="drop" aria-label="Удалить навсегда">' + ic('delete') + '</button></div>').join('') +
             '<div class="btn-group"><button type="button" class="btn" data-tr="empty">' + ic('delete_sweep') + 'Очистить корзину</button></div>' : '<p class="hint">Корзина пуста.</p>');
 }

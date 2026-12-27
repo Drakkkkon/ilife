@@ -4,14 +4,14 @@
 // служебный воркер (работа без сети).
 // =====================================================================================================
 
-const TABS = ['today', 'messages', 'ideas', 'todo', 'movies', 'music', 'scripts', 'sovsek', 'settings', 'diary', 'diary-shelf', 'comics', 'day-plan', 'day-cal', 'day-habits', 'day-people', 'day-stats', 'day-summary', 'dnd-games', 'dnd-builder', 'dnd-chars', 'dnd-visual', 'dnd-plot', 'dnd-settings', 'med-rx', 'med-orders', 'med-schedule', 'med-mood', 'finance', 'work', 'project-hub'];   // с 2.0.0 — страницы раздела «ДНД» (js/dnd.js), с 2.2.0 — раздела «Лекарства» (js/meds.js)
+const TABS = ['today', 'messages', 'ideas', 'todo', 'movies', 'music', 'scripts', 'sovsek', 'settings', 'diary', 'diary-shelf', 'comics', 'day-plan', 'day-cal', 'day-habits', 'day-people', 'day-stats', 'day-summary', 'day-card', 'fin-overview', 'fin-prices', 'fin-inflation', 'fin-subs', 'fin-plans', 'dnd-games', 'dnd-builder', 'dnd-chars', 'dnd-visual', 'dnd-plot', 'dnd-settings', 'med-rx', 'med-orders', 'med-schedule', 'med-mood', 'finance', 'work', 'project-hub', 'day-food', 'timeline', 'wellness', 'med-stock', 'books', 'project-map', 'fin-compare', 'fin-report', 'look'];   // с 2.0.0 — страницы раздела «ДНД» (js/dnd.js), с 2.2.0 — раздела «Лекарства» (js/meds.js)
 // Меню с 2.7.0: главное — «Заметки», «Медиа», «Дневник», «ДНД», «Лекарства», «Настройки». Каждый раздел (кроме «Настроек»)
 // открывает своё меню с кнопкой «Назад»; «Назад» возвращает главное меню, а открытая страница остаётся (html[data-nav]).
 const NAV_GROUPS = {
     notes: ['ideas', 'todo'],
-    media: ['movies', 'music', 'scripts', 'sovsek'],
-    day: ['day-plan', 'day-cal', 'day-habits', 'day-people', 'day-summary', 'day-stats', 'finance'],   // с 2.10.0: «Мой день» — дела, стоимость работы, календарь (js/dayplan.js)
-    diary: ['diary-shelf', 'diary', 'med-mood'],
+    media: ['movies', 'books', 'music', 'scripts', 'sovsek'],
+    day: ['day-plan', 'day-cal', 'day-habits', 'day-people', 'day-card', 'day-summary', 'day-stats', 'day-food', 'timeline', 'finance', 'fin-compare', 'fin-report', 'fin-overview', 'fin-prices', 'fin-inflation', 'fin-subs', 'fin-plans'],   // с 2.10.0: «Мой день» — дела, стоимость работы, календарь (js/dayplan.js)
+    diary: ['diary-shelf', 'diary', 'med-mood', 'wellness'],
     comics: ['comics'],   // с 2.9.0: страницы раздела переключает меню iLife внутри встроенной программы (js/comics.js)
     dnd: ['dnd-games', 'dnd-builder', 'dnd-chars', 'dnd-visual', 'dnd-plot', 'dnd-settings'],
     med: ['med-rx', 'med-orders', 'med-schedule']
@@ -40,7 +40,7 @@ function showTab(id) {
     if (!TABS.includes(id)) id = 'messages';
     $$('.tab').forEach(t => t.classList.toggle('is-active', t.id === id));
     $$('[data-tab]').forEach(b => { if (b.tagName === 'BUTTON') { const on = b.dataset.tab === id; b.classList.toggle('active', on); b.setAttribute('aria-current', on ? 'page' : 'false'); if(on&&b.closest('.fluent-nav details'))b.closest('details').open=true; } });
-    $('#fab').classList.toggle('is-hidden', id === 'finance' || id === 'today' || id === 'messages' || id === 'settings' || id === 'sovsek' || id === 'scripts' || id === 'music' || id.startsWith('dnd-') || id.startsWith('med-') || id.startsWith('diary') || id === 'comics' || id.startsWith('day-'));
+    $('#fab').classList.toggle('is-hidden', id === 'finance' || id.startsWith('fin-') || id === 'today' || id === 'messages' || id === 'look' || id === 'settings' || id === 'sovsek' || id === 'scripts' || id === 'music' || id.startsWith('dnd-') || id.startsWith('med-') || id.startsWith('diary') || id === 'comics' || id.startsWith('day-'));
     if (typeof dndNavSync === 'function') dndNavSync(id);   // меню: главное или меню «ДНД» с кнопкой «Назад»
     if (typeof medNavSync === 'function') medNavSync(id);   // …или меню «Лекарства»
     navSync(id);   // с 2.7.0 — общий для всех разделов
@@ -49,8 +49,12 @@ function showTab(id) {
     window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
     if (id === 'today') renderToday();
     if (id === 'finance') renderFinance();
+    if (id.startsWith('fin-')) imTabOpened(id);
+    if (id === 'day-card') renderDayCard();
+    lfTabOpened(id);   // 3.0: питание, самочувствие, остатки, книги, хронология, карта
     if (id === 'day-summary') dsOpened();
     if (id === 'settings') { sgTabOpened(); renderTrashCard(); renderStorageInfo(); renderSpotifyCard(); renderYoutubeCard(); renderTelegramCard(); renderGoogleCard(); renderMoviesCard(); if (googleClientId() && !gisReady()) loadGis(); }
+    if (id === 'look') lkOpened();
     if (id === 'messages') chatTabOpened(); else if (typeof chatBadge === 'function') chatBadge();
     if (id === 'ideas') renderTelegramBlock();
     if (id === 'movies') renderMovies();
@@ -125,7 +129,11 @@ function initNav() {
 
 async function bootstrap() {
     hydrateIcons();
-    extra = await ILStore.hydrate(extra);   // 2.23.5: операции, которые 3.0 перенесла в IndexedDB; обязательно до initCloud
+    // 3.0: сначала собрать полный список записей и сделать снимок перед обновлением, потом всё остальное (в том числе синхронизация)
+    extra = await ILStore.hydrate(extra);
+    try { await ILBackup.recover(); } catch (e) { console.error('Прерванное восстановление', e); setTimeout(() => toast('Прошлое восстановление прервалось. Откройте «Настройки → Данные» и верните снимок «перед восстановлением»', { ms: 12000 }), 2500); }
+    try { await ILBackup.onStart(); } catch (e) { console.error('Снимок не сделан', e); setTimeout(() => toast('Не удалось сделать снимок данных. Сохраните копию в «Настройках»', { ms: 9000 }), 2500); }
+    ILBackup.holdCheck();   // нет точки возврата — облако ждёт
     // Возврат со страницы входа Spotify (?code=…) — открываем «Настройки»
     const spReturn = /[?&](code|error)=/.test(location.search) && !!LS.get('sp_auth', null);
     const wantChangelog = (location.hash || '') === '#changelog';
@@ -149,6 +157,11 @@ async function bootstrap() {
     $$('[data-nav-back]').forEach(b => b.addEventListener('click', navShowMain));
     if (typeof initExtra === 'function') initExtra();
     initFinance();
+    initIMoney();
+    initDayCard();
+    initLife3(); initIdeasPlus(); initImMore(); initImPlus(); initProjects(); initWork();
+    initAiCenter();
+    initBackupCenter();
     initMoodObservations();
     initChat();
     initSettings();
@@ -166,8 +179,8 @@ async function bootstrap() {
     if (spReturn) { await spotifyHandleRedirect(); start = 'settings'; renderSpotifyCard(); }
     showTab(wantChangelog ? 'settings' : start);
     if (wantChangelog) goToChangelog();
-    il3Notice();
     refreshRates();
-    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+    // программа Windows (3.0.0) держит файлы у себя: воркер подменял бы их файлами с сайта
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) { if (window.__ILIFE_LOCAL__) navigator.serviceWorker.getRegistrations().then(l => l.forEach(r => r.unregister())).catch(() => {}); else navigator.serviceWorker.register('sw.js').catch(() => {}); }
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootstrap); else bootstrap();

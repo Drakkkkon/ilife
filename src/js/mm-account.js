@@ -73,8 +73,8 @@
         });
     }
     function userFrom(u) { return u ? { uid: u.uid, email: u.email || '', name: u.displayName || '', verified: !!u.emailVerified } : null; }
-    function ref() { return fbApp.database().ref('users/' + user.uid + '/apps/' + cfg.app); }
-    function k(name) { return 'mma.' + name + '.' + cfg.app + '.' + (user ? user.uid : ''); }
+    function ref(app) { return fbApp.database().ref('users/' + user.uid + '/apps/' + (app || cfg.app)); }
+    function k(name, app) { return 'mma.' + name + '.' + (app || cfg.app) + '.' + (user ? user.uid : ''); }
 
     // ---------- понятные ошибки ----------
     function errText(e) {
@@ -101,9 +101,9 @@
     // =================================================================================================
     function syncErr(code, text) { var e = new Error(text); e.code = code; e.mma = true; return e; }
     // Нечитаемый снимок — это ошибка, а не «в облаке пусто»: иначе устройство затёрло бы чужие записи своими.
-    function readCloud(remoteAt, okFn) {
+    function readCloud(remoteAt, okFn, app) {
         if (!remoteAt) return Promise.resolve(null);
-        return ref().child('json').once('value').then(function (x) {
+        return ref(app).child('json').once('value').then(function (x) {
             var o = null;
             try { o = JSON.parse(x.val()); } catch (e) { o = null; }
             if (!o || typeof o !== 'object' || Array.isArray(o) || (okFn && !okFn(o))) throw syncErr('mma/damaged', 'Снимок в облаке повреждён. Записи на устройстве целы, облако не изменено.');
@@ -114,10 +114,10 @@
     // Возвращает новое время снимка или null, если другое устройство успело раньше, — тогда нужно прочитать и слить заново.
     // Время ставим сами (по часам сервера и строго больше прежнего): так оно известно точно, и чужую запись,
     // пришедшую сразу после нашей, нельзя принять за свою.
-    function writeCloud(json, expectedAt) {
+    function writeCloud(json, expectedAt, app) {
         return fbApp.database().ref('.info/serverTimeOffset').once('value').then(function (o) { return Number(o.val()) || 0; }, function () { return 0; }).then(function (offset) {
             var at = 0;
-            return ref().transaction(function (cur) {
+            return ref(app).transaction(function (cur) {
                 // cur === null бывает и просто потому, что SDK ещё не знает содержимое: тогда сервер сам отклонит запись и пришлёт настоящее
                 if (cur && (Number(cur.updatedAt) || 0) !== expectedAt) return undefined;
                 at = Math.max(Math.round(Date.now() + offset), expectedAt + 1);
@@ -388,15 +388,53 @@
     // Способ «snapshot»: сайт сам собирает и сливает снимки
     // =================================================================================================
     // apply(merged) обязан ещё раз слить полученное с текущим состоянием: пока снимок скачивался, могли появиться новые записи.
-    function snapshotSync() { var wasApplied = false; return withRetry(function () { return snapshotStep(function () { wasApplied = true; }); }).then(function (r) { r.applied = wasApplied; return r; }); }
-    function snapshotStep(onApplied) {
+    // guard (3.0) — вторая, защищённая копия снимка в соседней ветке apps/<guard>. Старые версии про неё не знают и затереть её не могут.
+    // Прежняя ветка остаётся зеркалом для старых версий: из неё забираются их записи, в неё пишется полный слитый снимок.
+    var guardOff = false;
+    function snapshotSync() {
+        var S = cfg.snapshot, wasApplied = false;
+        function one(app) {
+            var got = false;
+            return withRetry(function () { return snapshotStep(function () { got = wasApplied = true; }, app); }).then(function (r) { r.got = got; return r; });
+        }
+        function denied(e) { return /permission/i.test(String((e && e.code) || '') + (e && e.message)); }
+        function guard() {
+            if (!S.guard) return Promise.resolve(null);
+            return one(S.guard).then(function (r) { guardOff = false; return r; });
+        }
+        return guard().catch(function (e) {
+            // Правила базы не пускают в защищённую ветку. Без неё записи 3.0 в облаке ничем не прикрыты от старых версий, поэтому
+            // в аккаунт не пишем ничего: только забираем чужие правки. Доступ проверяется при каждом обмене заново.
+            if (!denied(e)) throw e;
+            return readOnlyStep(function () { wasApplied = true; }).then(function () {
+                guardOff = true;
+                throw syncErr('mma/guard', 'Защищённое место в аккаунте закрыто, поэтому записи этого устройства туда не отправляются. Здесь они целы.');
+            });
+        }).then(function () { return one(cfg.app); }).then(function (r) {
+            // из прежней ветки пришли записи старых версий — сразу кладём их и в защищённую копию
+            return (r.got ? guard() : Promise.resolve()).then(function () { r.applied = wasApplied; return r; });
+        });
+    }
+    // Чтение прежней ветки без единой записи в облако
+    function readOnlyStep(onApplied) {
         var S = cfg.snapshot;
         return ref().child('updatedAt').once('value').then(function (s) {
-            var remoteAt = Number(s.val()) || 0, lastRemote = Number(lsGet(k('remote'))) || 0;
-            if (remoteAt === lastRemote && hash(S.key(S.get())) === lsGet(k('local')) && firstSyncDone) return { uploaded: false };
+            var remoteAt = Number(s.val()) || 0;
+            if (!remoteAt || String(remoteAt) === lsGet(k('seen'))) return;
             return readCloud(remoteAt, S.valid).then(function (remote) {
+                var local = S.get(), merged = S.merge(local, remote, cfg.app), need = S.key(merged) !== S.key(local);
+                return Promise.resolve(need ? S.apply(merged) : null).then(function () { if (need) onApplied(); lsSet(k('seen'), String(remoteAt)); });
+            });
+        });
+    }
+    function snapshotStep(onApplied, app) {
+        var S = cfg.snapshot, begun = Date.now();
+        return ref(app).child('updatedAt').once('value').then(function (s) {
+            var remoteAt = Number(s.val()) || 0, lastRemote = Number(lsGet(k('remote', app))) || 0;
+            if (remoteAt === lastRemote && hash(S.key(S.get())) === lsGet(k('local', app)) && firstSyncDone) return { uploaded: false };
+            return readCloud(remoteAt, S.valid, app).then(function (remote) {
                 var local = S.get(), needApply = false;   // своё состояние берём после загрузки, а не до неё
-                if (remote) { var merged = S.merge(local, remote); needApply = S.key(merged) !== S.key(local); }
+                if (remote) { var merged = S.merge(local, remote, app); needApply = S.key(merged) !== S.key(local); }
                 return Promise.resolve(needApply ? S.apply(merged) : null).then(function () {
                     if (needApply) onApplied();
                     // отпечаток и отправляемый текст — от одного и того же мгновения: правка, сделанная во время отправки,
@@ -404,9 +442,10 @@
                     var now = S.get(), mark = hash(S.key(now));
                     if (S.carry) S.carry(now, remote);
                     var needUpload = !remote || S.key(now) !== S.key(remote);
-                    return (needUpload ? writeCloud(JSON.stringify(now), remoteAt) : Promise.resolve(remoteAt)).then(function (at) {
+                    return (needUpload ? writeCloud(JSON.stringify(now), remoteAt, app) : Promise.resolve(remoteAt)).then(function (at) {
                         if (at === null) return null;
-                        lsSet(k('remote'), String(at)); lsSet(k('local'), mark);
+                        lsSet(k('remote', app), String(at)); lsSet(k('local', app), mark);
+                        if (S.synced) S.synced(app, begun);
                         if (hash(S.key(S.get())) !== mark) again = true;
                         return { uploaded: needUpload };
                     });
@@ -584,6 +623,15 @@
              lsExclude — ключи-исключения (строки или RegExp)
              idb       — [{ db, store, filter(key, value), strip(value), restore(remote, local), updateOnly, noDelete, maxBytes }]
              onRemoteApplied — что делать, когда пришли чужие изменения (по умолчанию перезагрузить страницу или показать полосу «Обновить») */
+        /* 3.0: прочитать данные другого моего сайта из того же аккаунта (перенос в iMoney). Только чтение, только известные ветки. */
+        peek: function (path) {
+            if (['mm', 'apps/podpiski'].indexOf(path) < 0) return Promise.reject(syncErr('mma/path', 'Неизвестные данные'));
+            if (!user) return Promise.reject(syncErr('mma/user', 'Сначала войдите в аккаунт'));
+            return sdk().then(function () { return fbApp.database().ref('users/' + user.uid + '/' + path + '/json').once('value'); }).then(function (x) {
+                if (x.val() == null) return null; var o = null; try { o = JSON.parse(x.val()); } catch (e) { o = null; }
+                if (!o || typeof o !== 'object') throw syncErr('mma/damaged', 'Данные в аккаунте повреждены'); return o;
+            }, function (e) { throw syncErr('mma/read', errText(e)); });
+        },
         setup: function (opts) {
             cfg = opts || {};
             if (!document.getElementById('mma-css')) { var st = document.createElement('style'); st.id = 'mma-css'; st.textContent = CSS; document.head.appendChild(st); }
@@ -615,6 +663,8 @@
         open: openPop,
         banner: showBanner,
         // Остановить синхронизацию до перезагрузки страницы (игра: пришло чужое сохранение — своё старое не отправлять)
+        guard: function () { return !cfg || !cfg.snapshot || !cfg.snapshot.guard ? '' : guardOff ? 'off' : firstSyncDone ? 'on' : ''; },   // защищённая копия (3.0)
+        hold: function (on) { paused = !!on; if (!on) schedule(1500); },   // на время восстановления из копии
         pause: function () { paused = true; },   // полоса «Пришли изменения с другого устройства — Обновить»
         // Промис: вход проверен и первая синхронизация закончилась (или её не будет). Для игр — ждать перед запуском
         whenReady: function (ms) { return Promise.race([readyPromise, new Promise(function (r) { setTimeout(r, ms || 5000); })]); },

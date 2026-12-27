@@ -36,7 +36,7 @@ function nvUndo(){
     if(!LS.set('dnd_games',next)){toast('Не удалось сохранить');return;}dndGames=next;cloudLocalChanged();dndAfterSync();ilBridgeLastPublish='';ilBridgeSync();nvRender();toast('Добавление отменено');
 }
 window.addEventListener('load',()=>{
-    $('#dc-theme').onclick=()=>{applyTheme(settings.theme==='fluent-dark'?'fluent-light':'fluent-dark');saveSettings();};
+    $('#dc-theme').onclick=()=>{if(settings.theme==='hubtree'){if(document.documentElement.dataset.mode==='dark'){LS.set('look_dark',{theme:look.theme,custom:look.custom});lkChange({theme:'light',schedule:{on:false}});}else{const d=LS.get('look_dark',null)||{theme:'custom',custom:LK_TANGERINE.custom};const l=lkCopy(look);l.theme=d.theme;if(d.custom)l.custom=d.custom;l.schedule.on=false;lkPut(l);}return;}applyTheme(settings.theme==='fluent-dark'?'fluent-light':'fluent-dark');saveSettings();};
     $('#dc-connect').onclick=()=>{showTab('settings');if(typeof sgReveal==='function')sgReveal('bridge-card');};
     $('#nv-refresh').onclick=ilBridgeManualRefresh;$('#nv-undo').onclick=nvUndo;
     const observe=new MutationObserver(()=>{nvRender();if(window.__ILIFE_DESKTOP__&&window.chrome?.webview)window.chrome.webview.postMessage(document.documentElement.dataset.mode==='dark'?'theme-dark':'theme-light');});

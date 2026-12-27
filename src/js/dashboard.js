@@ -87,7 +87,7 @@ function initLifeDashboard() {
         grid('sovsek',[['#sov-switch','#sov-photo','#sov-video'],['#xb-host']]);
         grid('day-summary',[['#ds-body'],['.ds-inbox']]);
         grid('dnd-settings',[['#dnd-board-card','#dnd-tags-card'],['#dnd-chars-card','#dnd-export-card','#dnd-import-card','#dnd-data-card','#dnd-about-card']]);
-        for(const id of ['wk-tasks','wk-day','un-calendar-rows','med-plans','med-day','todo-list','ideas-browser','mu-body','med-rx-list','med-orders-list','un-project-list','hb-list','pp-list','dnd-games-body','dnd-chars-body','dy-shelves','ds-body','st-body'])mark(q('#'+id),'life-scroll');
+        for(const id of ['wk-tasks','wk-day','un-calendar-rows','med-plans','med-day','todo-list','ideas-browser','mu-body','med-rx-list','med-orders-list','hb-list','pp-list','dnd-games-body','dnd-chars-body','dy-shelves','ds-body','st-body'])mark(q('#'+id),'life-scroll');
         for(const tab of document.querySelectorAll('section.tab'))mark(tab,'life-compact');
         const ideas=q('#ideas');move(q('.page-head',ideas),ideas,ideas.firstChild);
         defaulted=[];

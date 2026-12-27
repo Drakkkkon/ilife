@@ -12,6 +12,7 @@ const SG_SECTIONS = [
     { id: 'account', i: 'cloud_done', t: 'Аккаунт и защита', d: 'Синхронизация, профиль, замок на личное', cards: ['sync-card', 'profile-card', 'lock-card', 'bridge-card'] },
     { id: 'links', i: 'link', t: 'Подключения', d: 'Spotify, YouTube, Telegram-канал', cards: ['spotify-card', 'yt-card', 'tg-cfg-card'] },
     { id: 'ai', i: 'movie', t: 'Кино и рисунки', d: 'Базы фильмов, ИИ для раскадровки', cards: ['movies-cfg-card', 'sb-card'] },
+    { id: 'aicenter', i: 'auto_awesome', t: 'Центр ИИ', d: 'Ollama, LM Studio и что видит каждый помощник', cards: ['ai-center-card'] },
     { id: 'look', i: 'palette', t: 'Оформление', d: 'Масштаб, темы, разделы меню', cards: ['zoom-card', 'look-card', 'menu-card'] },
     { id: 'data', i: 'backup', t: 'Данные и корзина', d: 'Копии, восстановление, удалённое', cards: ['data-card', 'trash-card'] },
     { id: 'updates', i: 'download', t: 'Обновления', d: 'Версии, облако и ручной установщик', cards: ['update-center-card'] },

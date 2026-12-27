@@ -18,7 +18,7 @@
 // в Настройках (хранится на этом устройстве). Интерфейс карточки — в settings.js (renderGoogleCard).
 // =====================================================================================================
 
-const G_FOLDER_NAME = 'iLife';
+const G_FOLDER_NAME = window.__ILIFE_TEST__ ? 'iLife Test' : 'iLife';   // проверочная сборка пишет в свою папку
 const G_MEDIA_FOLDER_NAME = 'Вложения';
 const G_GALLERY_FOLDER_NAME = 'Мое_совсек';   // оригиналы фото и GIF страницы «Мое_совсек» лежат в отдельной папке iLife/Мое_совсек
 const G_VIDEO_FOLDER_NAME = 'Мое_совсек_видео';   // оригиналы видео — iLife/Мое_совсек_видео (отдельно, чтобы старые версии приложения их не трогали)
@@ -28,6 +28,9 @@ const G_VIDEO_MAX = 1024 * 1048576;            // видео крупнее на
 const G_SONG_FOLDER_NAME = 'Песни';        // iLife/Песни/<ГГГГ-ММ-ДД>/автор_название_дата_названиезаметки.mp3 — аудио песен-контейнеров (1.7.0)
 const G_SONG_MAX = 200 * 1048576;           // аудио крупнее на Диск не отправляется
 const G_FILE_NAME = 'ilife_data.json';
+// 3.0: защищённая копия. Версии 2.23.x знают только ilife_data.json и затереть этот файл не могут; прежний файл остаётся зеркалом для них.
+const G_MAIN = { name: G_FILE_NAME, file: 'g_file', mod: 'g_remote_mod', pend: 'g_pending_rev' };
+const G_GUARD = { name: 'ilife3_data.json', file: 'g_file3', mod: 'g_remote_mod3', pend: 'g_pending_rev3' };
 const G_SCOPES = 'https://www.googleapis.com/auth/drive.file openid email profile';
 const G_DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const G_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
@@ -63,7 +66,7 @@ const G_GAL_SECS = {
     video: { key: 'video', folder: G_VIDEO_FOLDER_NAME, folderKey: 'g_video_folder', up: 'g_vid_up', tup: 'g_vid_tup', max: G_VIDEO_MAX, list: () => videos, mime: g => 'video/mp4', resumable: true }
 };
 // Всё, что запоминается про Диск на этом устройстве (при смене или выходе из аккаунта забываем)
-const G_CACHE_KEYS = ['g_pending_rev', 'g_bk_folder', 'g_bk_at', 'g_folder', 'g_media_folder', 'g_gallery_folder', 'g_video_folder', 'g_gal_thumb_folder', 'g_file', 'g_remote_mod', 'g_last', 'g_up', 'g_gal_up', 'g_gal_tup', 'g_vid_up', 'g_vid_tup', 'g_gal_try', 'g_gal_orphan', 'g_song_folder', 'g_song_dirs', 'g_song_up', 'g_song_names', 'g_song_try', 'g_song_orphan'];
+const G_CACHE_KEYS = ['g_file3', 'g_remote_mod3', 'g_pending_rev3', 'g_sync3_at', 'g_pending_rev', 'g_bk_folder', 'g_bk_at', 'g_folder', 'g_media_folder', 'g_gallery_folder', 'g_video_folder', 'g_gal_thumb_folder', 'g_file', 'g_remote_mod', 'g_last', 'g_up', 'g_gal_up', 'g_gal_tup', 'g_vid_up', 'g_vid_tup', 'g_gal_try', 'g_gal_orphan', 'g_song_folder', 'g_song_dirs', 'g_song_up', 'g_song_names', 'g_song_try', 'g_song_orphan'];
 
 let gToken = null, gTokenExpiry = 0;
 let gUser = null;            // { email, name, picture }
@@ -240,15 +243,15 @@ async function gEnsureFolder(name, parentId, cacheKey) {
     const r = await gFetch(G_DRIVE_API + '/files?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(meta) });
     const id = (await r.json()).id; LS.set(cacheKey, id); return id;
 }
-async function gFindDataFile(folderId) {
-    const known = LS.get('g_file', '');
+async function gFindDataFile(folderId, ch = G_MAIN) {
+    const known = LS.get(ch.file, '');
     if (known) {
         try { const f = await (await gFetch(G_DRIVE_API + '/files/' + encodeURIComponent(known) + '?fields=id,modifiedTime,trashed')).json(); if (!f.trashed) return f; }
         catch (e) { if (e.code === 'auth') throw e; }
-        LS.del('g_file');
+        LS.del(ch.file);
     }
-    const files = await gList("name='" + G_FILE_NAME + "' and '" + folderId + "' in parents and trashed=false and 'me' in owners", 'id,modifiedTime', 20, 'createdTime');
-    if (files[0]) LS.set('g_file', files[0].id);
+    const files = await gList("name='" + ch.name + "' and '" + folderId + "' in parents and trashed=false and 'me' in owners", 'id,modifiedTime', 20, 'createdTime');
+    if (files[0]) LS.set(ch.file, files[0].id);
     return files[0] || null;
 }
 function gMultipart(meta, blob, mime) {
@@ -256,10 +259,10 @@ function gMultipart(meta, blob, mime) {
     const head = '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n--' + boundary + '\r\nContent-Type: ' + mime + '\r\n\r\n';
     return { type: 'multipart/related; boundary=' + boundary, body: new Blob([head, blob, '\r\n--' + boundary + '--']) };
 }
-async function gCreateDataFile(folderId, data) {
-    const mp = gMultipart({ name: G_FILE_NAME, mimeType: 'application/json', parents: [folderId], description: 'Данные приложения iLife' }, JSON.stringify(data), 'application/json; charset=UTF-8');
+async function gCreateDataFile(folderId, data, ch = G_MAIN) {
+    const mp = gMultipart({ name: ch.name, mimeType: 'application/json', parents: [folderId], description: 'Данные приложения iLife' }, JSON.stringify(data), 'application/json; charset=UTF-8');
     const f = await (await gFetch(G_UPLOAD_API + '/files?uploadType=multipart&fields=id,modifiedTime', { method: 'POST', headers: { 'Content-Type': mp.type }, body: mp.body })).json();
-    LS.set('g_file', f.id); return f;
+    LS.set(ch.file, f.id); return f;
 }
 async function gReadJson(id) {
     const text = await (await gFetch(G_DRIVE_API + '/files/' + encodeURIComponent(id) + '?alt=media')).text();
@@ -273,41 +276,76 @@ async function gWriteJson(id, data) {
 async function gFileHead(id) { return (await gFetch(G_DRIVE_API + '/files/' + encodeURIComponent(id) + '?fields=id,modifiedTime,headRevisionId')).json(); }
 // У Google Диска нет записи «только если файл не менялся». Поэтому после своей записи смотрим историю файла: если между
 // прочитанной версией и нашей кто-то успел записать свою, забираем её из истории и сливаем — записи не теряются.
+// Диск не обещает хранить историю вечно и показывать её всегда. Если между прочитанной и своей версией есть пробел, out.unsure = true:
+// владелец получает предупреждение, а файл перечитывается и сливается заново. Перезаписанная правка цела на устройстве, где её сделали,
+// и оно дошлёт её при следующем обмене: время изменения файла для него уже чужое.
 async function gOverwritten(id, baseRev, ownRev) {
-    if (!baseRev || !ownRev) return [];
+    const gap = () => Object.assign([], { unsure: true }), closed = e => e && e.code === 'http' && /HTTP (403|404|410)/.test(e.message);
+    if (!baseRev || !ownRev) return gap();
     const revs = []; let page = '';
-    do {
+    try { do {
         const j = await (await gFetch(G_DRIVE_API + '/files/' + encodeURIComponent(id) + '/revisions?pageSize=1000&fields=' + encodeURIComponent('nextPageToken,revisions(id)') + (page ? '&pageToken=' + encodeURIComponent(page) : ''))).json();
         revs.push(...(j.revisions || []).map(r => r.id)); page = j.nextPageToken || '';
-    } while (page);
+    } while (page); } catch (e) { if (closed(e)) return gap(); throw e; }
     const a = revs.indexOf(baseRev), b = revs.indexOf(ownRev), out = [];
-    if (b < 0) return [];
-    for (const rev of revs.slice(a < 0 ? Math.max(0, b - 1) : a + 1, b)) {
-        const text = await (await gFetch(G_DRIVE_API + '/files/' + encodeURIComponent(id) + '/revisions/' + encodeURIComponent(rev) + '?alt=media')).text();
-        let s = null; try { s = JSON.parse(text); } catch (e) {}
-        if (gSnapshotOk(s)) out.push(s);
+    if (b < 0) return gap();
+    if (a < 0) out.unsure = true;
+    for (const rev of revs.slice(a < 0 ? Math.max(0, b - 5) : a + 1, b)) {
+        let s = null;
+        try { s = JSON.parse(await (await gFetch(G_DRIVE_API + '/files/' + encodeURIComponent(id) + '/revisions/' + encodeURIComponent(rev) + '?alt=media')).text()); }
+        catch (e) { if (!(e instanceof SyntaxError) && !closed(e)) throw e; }
+        if (gSnapshotOk(s)) out.push(s); else out.unsure = true;
     }
     return out;
 }
 // Записывает снимок; 'busy' — файл изменился после чтения (нужно прочитать заново), 'merged' — слили перезаписанное
-async function gCommitJson(id, data, baseRev, readMod) {
+async function gCommitJson(id, data, baseRev, readMod, ch = G_MAIN) {
     const head = await gFileHead(id);
     if (baseRev && head.headRevisionId ? head.headRevisionId !== baseRev : head.modifiedTime !== readMod) return 'busy';
     // Метка переживает закрытие приложения: если оно оборвётся сразу после записи, проверка истории пройдёт при следующем запуске
-    LS.set('g_pending_rev', { file: id, base: baseRev || '' });
+    LS.set(ch.pend, { file: id, base: baseRev || '' });
     const saved = await gWriteJson(id, data);
-    LS.set('g_pending_rev', { file: id, base: baseRev || '', own: saved.headRevisionId || '' });
-    LS.set('g_remote_mod', saved.modifiedTime || '');
-    return (await gCheckPending()) ? 'merged' : 'ok';
+    LS.set(ch.pend, { file: id, base: baseRev || '', own: saved.headRevisionId || '' });
+    LS.set(ch.mod, saved.modifiedTime || '');
+    return (await gCheckPending(ch)) ? 'merged' : 'ok';
 }
-async function gCheckPending() {
-    const p = LS.get('g_pending_rev', null);
+async function gCheckPending(ch = G_MAIN) {
+    const p = LS.get(ch.pend, null);
     if (!p || !p.file) return false;
     const own = p.own || (await gFileHead(p.file)).headRevisionId;
     const lost = await gOverwritten(p.file, p.base, own);
-    for (const s of lost) { const l = gLocalSnapshot(); if (gKey(gMerge(l, s), !!l.keys) !== gKey(l, !!l.keys)) { await gApply(s); LS.set('g_dirty', true); gEditSeq++; } }
-    LS.del('g_pending_rev');
+    for (const s of lost) { const l = gLocalSnapshot(); gKeepConflicts(l, s); if (gKey(gMerge(l, s), !!l.keys) !== gKey(l, !!l.keys)) { await gApply(s); LS.set('g_dirty', true); gEditSeq++; } }
+    LS.del(ch.pend);
+    if (lost.unsure) {
+        LS.set(ch.mod, ''); const told = Date.now() - LS.get('drive_unsure', 0) < 86400000; LS.set('drive_unsure', Date.now());
+        if (!told) toast('Google Диск не показал историю версий. Откройте iLife на остальных устройствах', { ms: 9000 });
+        if (typeof renderSyncGuard === 'function') renderSyncGuard();
+    }
     return lost.length > 0;
+}
+// Обмен с защищённой копией. Возвращает true, если из неё пришли записи, которых здесь не было
+async function gGuardSync(folderId, force) {
+    const begun = Date.now(), file = await gFindDataFile(folderId, G_GUARD);
+    if (!file) {
+        const made = await gCreateDataFile(folderId, gLocalSnapshot(), G_GUARD);
+        const all = await gList("name='" + G_GUARD.name + "' and '" + folderId + "' in parents and trashed=false and 'me' in owners", 'id,modifiedTime', 20, 'createdTime');
+        const other = !!(all[0] && all[0].id !== made.id); LS.set(G_GUARD.file, other ? all[0].id : made.id); LS.set(G_GUARD.mod, other ? '' : made.modifiedTime || ''); LS.set('g_sync3_at', begun); return other;
+    }
+    let got = LS.get(G_GUARD.pend, null) ? await gCheckPending(G_GUARD) : false;
+    if (!force && file.modifiedTime === LS.get(G_GUARD.mod, '')) return got;
+    for (let n = 0; n < 4; n++) {
+        const head = await gFileHead(file.id), remote = await gReadJson(file.id), local = gLocalSnapshot(), kk = !!local.keys;
+        gKeepConflicts(local, remote, 'g_sync3_at');
+        const merged = gMerge(local, remote);
+        if (gKey(merged, kk) !== gKey(local, kk)) { await gApply(merged); got = true; }
+        const now = gLocalSnapshot(); if (!now.keys && remote.keys) { now.keys = remote.keys; now.keysAt = remote.keysAt; }
+        if (gKey(now) === gKey(remote)) { LS.set(G_GUARD.mod, head.modifiedTime || ''); break; }
+        const res = await gCommitJson(file.id, now, head.headRevisionId || '', head.modifiedTime, G_GUARD);
+        if (res === 'busy') { await gSleep(60 + Math.random() * 200); if (n === 3) { LS.set(G_GUARD.mod, ''); throw gErr('busy', 'другое устройство сейчас тоже записывает, повтор через минуту'); } continue; }
+        if (res === 'merged') got = true;
+        break;
+    }
+    LS.set('g_sync3_at', begun); return got;
 }
 
 // ---------- Отметки изменений, надгробия, слияние ----------
@@ -404,7 +442,7 @@ function gInitBaseline() {
 // Вызывается из saveIdeas / saveTodos / saveSettings ДО записи в хранилище: ставит время изменения новым и
 // изменённым записям и «надгробия» удалённым.
 function gStamp() {
-    const meta = gMetaGet(); const now = Date.now(); let changed = false;
+    const meta = gMetaGet(); const now = Date.now(); let changed = false, revs = false;
     const trashWas = JSON.stringify(trash);
     G_LISTS.forEach(l => {
         const prev = gBaseline[l.key], next = new Map(), list = l.get(), dels = meta.deleted[l.key];
@@ -413,6 +451,7 @@ function gStamp() {
             if (!item.id) item.id = uid('x');
             const id = String(item.id), json = gItemJson(item);
             if (!prev.has(id) && l.key !== 'trash') trash = trash.filter(x => x.id !== 'tr_' + l.key + '_' + id);   // запись вернулась
+            if (l.key === 'ideas' && prev.has(id) && prev.get(id) !== json && typeof ideaRevCapture === 'function' && ideaRevCapture(prev.get(id), item, now)) revs = true;   // 3.0: прежний текст — в историю
             if (prev.get(id) !== json) { item.updatedAt = Math.max(now, (Number(item.updatedAt) || 0) + 1); changed = true; delete dels[id]; }
             next.set(id, json);
         });
@@ -425,11 +464,13 @@ function gStamp() {
     const kj = gKeysJsonMap(gKeysObj());
     G_KEY_FIELDS.forEach(f => { if (kj[f] !== (gBaseline.keys || {})[f]) { meta.keysAt[f] = now; changed = true; } });
     gBaseline.keys = kj;
+    if (revs) LS.set('extra', extra);
     if (changed) { gMetaSave(meta); LS.set('g_dirty', true); gEditSeq++; }
     return changed;
 }
 // Хук для остального кода приложения
 function cloudLocalChanged() {
+    if (typeof nativeChanged === 'function') nativeChanged();   // расписание напоминаний Android
     if (!gBaseline || gApplying) return;
     if (!gStamp()) return;
     if (gUser && gCfg().auto) scheduleCloudSync(G_SYNC_DELAY);
@@ -454,6 +495,23 @@ function gMergeLists(a, b, delA, delB) {
     // запись удалена, если надгробие не старше последней её правки
     const list = [...map.values()].filter(item => !(deleted[String(item.id)] && deleted[String(item.id)] >= (Number(item.updatedAt) || 0)));
     return { list, deleted };
+}
+// 3.0: одну запись изменили и здесь, и на другом устройстве после последней удачной синхронизации.
+// Побеждает более новая правка, а вторая версия не пропадает: она ждёт решения владельца в «Данные и корзина».
+function gKeepConflicts(local, remote, sinceKey) {
+    const since = LS.get(sinceKey || 'sync_ok_at', 0); if (!since || !remote) return 0;
+    const cf = LS.get('conflicts', []); let n = 0;
+    G_LISTS.forEach(l => {
+        if (['trash', 'chat', 'gallery', 'videos', 'musicfav'].includes(l.key)) return;
+        const theirs = new Map(gAsList(remote[l.key]).map(x => [String(x.id), x]));
+        gAsList(local[l.key]).forEach(a => {
+            const b = theirs.get(String(a.id)); if (!b || !(a.updatedAt > since) || !(b.updatedAt > since) || a.updatedAt === b.updatedAt || gItemJson(a) === gItemJson(b)) return;
+            const other = a.updatedAt > b.updatedAt ? b : a, key = l.key + a.id + other.updatedAt; if (cf.some(c => c.key === key)) return;
+            cf.push({ key, list: l.key, other, at: Date.now() }); n++;
+        });
+    });
+    if (n) { if (LS.set('conflicts', cf) === false) throw gErr('quota', 'не хватило места, чтобы сохранить обе версии изменённых записей. Ничего не перезаписано'); toast('На двух устройствах изменили одну запись. Обе версии сохранены', { action: 'Посмотреть', ms: 8000, onAction: () => { showTab('settings'); gotoCard('data-card'); } }); if (typeof renderBackupCenter === 'function') renderBackupCenter(); }
+    return n;
 }
 function gMerge(local, remote) {
     const r = remote || {}; const out = { app: 'ilife', format: 1, appVersion: APP_VERSION, savedAt: Date.now() }; const deleted = {};
@@ -492,10 +550,12 @@ function songMediaRefs(list) {
     return set;
 }
 // Все файлы, на которые ссылаются данные: вложения идей, обложки треков и обложки фильмов, картинки и голос в блоках песен
-function gAllMediaRefs() { const s = mediaRefs(ideas); trashRefs().forEach(id => s.add(id)); mediaRefs(movies).forEach(id => s.add(id)); songMediaRefs(songs).forEach(id => s.add(id)); if (typeof dndMediaRefs === 'function') dndMediaRefs(dndGames).forEach(id => s.add(id)); mediaRefs(meds).forEach(id => s.add(id)); mediaRefs(diary).forEach(id => s.add(id)); return s; }
+function gAllMediaRefs() { const s = mediaRefs(ideas); trashRefs().forEach(id => s.add(id)); mediaRefs(movies).forEach(id => s.add(id)); songMediaRefs(songs).forEach(id => s.add(id)); if (typeof dndMediaRefs === 'function') dndMediaRefs(dndGames).forEach(id => s.add(id)); mediaRefs(meds).forEach(id => s.add(id)); mediaRefs(diary).forEach(id => s.add(id)); mediaRefs(extra).forEach(id => s.add(id)); gConflictRefs().forEach(id => s.add(id)); return s; }
 function gAllSongAudio() { return new Set(gAsList(songs).map(x => x.audioId).filter(Boolean)); }
 function gDraftIds() { const s = new Set(); try { (draft.files || []).forEach(f => s.add(f.id)); } catch (e) {} return s; }
 
+// Вторая версия записи, ожидающая решения владельца, тоже держит свои файлы
+function gConflictRefs() { const cf = LS.get('conflicts', []).map(c => c && c.other).filter(Boolean), s = mediaRefs(cf); songMediaRefs(cf).forEach(id => s.add(id)); if (typeof dndMediaRefs === 'function') dndMediaRefs(cf.filter(x => x.board || x.chars || x.plot)).forEach(id => s.add(id)); return s; }
 function gFileInUse(id) { return gAllMediaRefs().has(id) || gDraftIds().has(id) || gAllSongAudio().has(id) || gallery.some(g => g.id === id) || videos.some(g => g.id === id); }
 
 // Снимок похож на настоящий: принадлежит iLife, формат этой версии известен, списки на месте
@@ -520,7 +580,8 @@ async function gApply(merged) {
         ideas = merged.ideas; todos = merged.todos; prices = merged.prices; movies = merged.movies || []; gallery = Array.isArray(merged.gallery) ? merged.gallery : []; videos = Array.isArray(merged.videos) ? merged.videos : [];
         const sc = merged.scalars || {};
         if (sc.author && sc.author !== settings.author) settings.author = String(sc.author).slice(0, 30);
-        if (sc.theme && sc.theme !== settings.theme && PALETTES.some(p => p.id === sc.theme)) applyTheme(sc.theme);
+        if (sc.theme && sc.theme !== settings.theme && sc.theme !== 'hubtree' && settings.theme !== 'hubtree' &&   // оформление Hub Tree у каждого устройства своё
+            PALETTES.some(p => p.id === sc.theme)) applyTheme(sc.theme);
         if (sc.font && sc.font !== settings.font && FONTS.some(f => f.id === sc.font)) applyFont(sc.font);
         if(Array.isArray(sc.ideaProjects)&&typeof ideaProjectsApply==='function')ideaProjectsApply(sc.ideaProjects);
         if (Array.isArray(sc.cats) && typeof ideaCatsApply === 'function') ideaCatsApply(sc.cats);
@@ -967,17 +1028,19 @@ function scheduleCloudSync(delay) {
 async function runCloudSync(opts) {
     opts = opts || {}; const manual = !!opts.manual;
     if (!gUser) return false;
+    if (typeof ilRestoring !== 'undefined' && ilRestoring) return false;   // идёт восстановление из копии
+    if (ilCloudHold) { setCloudStatus('error', ilCloudHold); return false; }
     if (gRunning) { gAgain = true; return false; }
     if (!hasValidToken()) { setCloudStatus('needs-auth'); return false; }
     if (!navigator.onLine) { setCloudStatus('offline'); return false; }
     gRunning = true; setCloudStatus('syncing');
-    const seq0 = gEditSeq;
+    const seq0 = gEditSeq, startedAt = Date.now();
     let mediaWarn = '';
     try {
         const folderId = await gEnsureFolder(G_FOLDER_NAME, '', 'g_folder');
         const file = await gFindDataFile(folderId);
         const cfg = gCfg();
-        let remote = null, remoteChanged = false, baseRev = '';
+        let remote = null, remoteChanged = false, baseRev = ''; const wasDirty = LS.get('g_dirty', false);
         if (file) {
             if (LS.get('g_pending_rev', null)) await gCheckPending();   // прошлый обмен оборвался сразу после записи
             remoteChanged = file.modifiedTime !== LS.get('g_remote_mod', '');
@@ -987,14 +1050,14 @@ async function runCloudSync(opts) {
                 remote = await gReadJson(file.id);
             }
         }
+        if (remote && typeof oldClientSeen === 'function') oldClientSeen(remote, 'drive');
         if (remote) gKeysInfoSave(remote);   // для строки-подсказки в Настройках: что было на Диске при проверке
         // слияние считаем сразу после чтения, чтобы не потерять правки, сделанные во время загрузки
         const local = gLocalSnapshot();
+        if (remote) gKeepConflicts(local, remote);
         const merged = remote ? gMerge(local, remote) : local;
         const kk = !!local.keys;   // сравниваем ключи, только если их синхронизация включена на этом устройстве
         if (remote && gKey(merged, kk) !== gKey(local, kk)) await gApply(merged);
-        const final = remote ? gLocalSnapshot() : merged;
-        if (remote && !final.keys && remote.keys) { final.keys = remote.keys; final.keysAt = remote.keysAt; }   // чужие ключи в файле не теряем
         // вложения идут раньше данных: другое устройство, увидев запись, сразу найдёт и её файлы
         if (cfg.media) {
             try {
@@ -1012,6 +1075,15 @@ async function runCloudSync(opts) {
                 if (sm.up || sm.renamed) { try { renderSongs(); } catch (e) {} }
             } catch (e) { if (e.code === 'auth') throw e; console.warn('Синхронизация песен не удалась', e); if (!mediaWarn) mediaWarn = 'Песни не синхронизированы: ' + e.message; }
         }
+        // 3.0: сначала защищённая копия. Не получилось — общий файл не трогаем: иначе новые записи остались бы без прикрытия от старых версий
+        try { if (await gGuardSync(folderId, manual || remoteChanged || wasDirty || gEditSeq !== seq0)) { LS.set('g_dirty', true); gEditSeq++; } }
+        catch (e) {
+            if (e.code === 'auth' || e.code === 'network') throw e;
+            console.warn('Защищённая копия', e); LS.set(G_GUARD.mod, ''); if (e.code === 'busy') gAgain = true;
+            throw gErr('guard', 'Защищённая копия на Диске не обновилась, поэтому и общий файл не изменён. Записи на устройстве целы. Причина: ' + e.message);
+        }
+        const final = gLocalSnapshot();
+        if (remote && !final.keys && remote.keys) { final.keys = remote.keys; final.keysAt = remote.keysAt; }   // чужие ключи в файле не теряем
         if (!file) {
             const created = await gCreateDataFile(folderId, final);
             LS.set('g_remote_mod', created.modifiedTime || '');
@@ -1025,6 +1097,7 @@ async function runCloudSync(opts) {
             }
             else LS.set('g_remote_mod', file.modifiedTime || '');
         }
+        LS.set('sync_ok_at', startedAt);   // начало, а не конец: правка, сделанная во время обмена, ещё не отправлена
         if (gEditSeq === seq0) LS.del('g_dirty'); else gAgain = true;
         LS.set('g_last', Date.now());
         setCloudStatus('ok', mediaWarn);

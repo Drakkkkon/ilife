@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
-        FrameLayout root = new FrameLayout(this);
+        final FrameLayout root = new FrameLayout(this);
         root.addView(web);
         // не залезаем под строку состояния, кнопки навигации и клавиатуру
         root.setOnApplyWindowInsetsListener((View v, WindowInsets in) -> {
@@ -72,7 +72,14 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         web.addJavascriptInterface(new Bridge(), "iLifeNative");
 
+        final boolean own = Site.bundled(this);
+        if (own) Site.serviceWorkers(getApplicationContext());
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return own ? Site.serve(getApplicationContext(), request) : null;
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (!request.isForMainFrame()) return false;
@@ -89,6 +96,16 @@ public class MainActivity extends Activity {
                 return true;
             }
 
+            // система забрала память у страницы: без этого Android закрыл бы всё приложение. Записи уже сохранены на диске
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                gone = true;
+                root.removeView(view);
+                view.destroy();
+                recreate();
+                return true;
+            }
+
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (!request.isForMainFrame()) return;
@@ -102,7 +119,24 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (picker != null) picker.onReceiveValue(null);
                 picker = callback;
-                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                shooting = false;
+                String[] accept = params.getAcceptTypes();
+                boolean image = accept != null && accept.length > 0;
+                if (image) for (String a : accept) image &= a.startsWith("image/");
+                if (params.isCaptureEnabled() && image) {
+                    Shot.file(MainActivity.this).delete();
+                    Intent cam = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT, Shot.URI)
+                            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    cam.setClipData(android.content.ClipData.newRawUri("", Shot.URI));
+                    try {
+                        startActivityForResult(cam, PICK);
+                        shooting = true;
+                        return true;
+                    } catch (ActivityNotFoundException e) {
+                        say("Камера не найдена, выберите фото");
+                    }
+                }
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(image ? "image/*" : "*/*")
                         .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 try {
                     startActivityForResult(i, PICK);
@@ -141,13 +175,17 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean shooting, gone;
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable sleep = this::sleepPage;
+
     private void readIntent(Intent intent) {
         String value = intent == null ? null : intent.getStringExtra("open");
         if (value != null) open = value;
     }
 
     private void js(String code) {
-        web.evaluateJavascript(code, null);
+        if (!gone) web.evaluateJavascript(code, null);
     }
 
     @Override
@@ -167,6 +205,52 @@ public class MainActivity extends Activity {
         } else if (System.currentTimeMillis() - lastUpdateCheck > 3 * 3600_000L) {
             checkUpdate(false);
         }
+    }
+
+    // Батарея: через полминуты после сворачивания страница засыпает (таймеры, обмен, анимация). Музыка и запись голоса её не дают усыпить.
+    private void sleepPage() {
+        if (gone) return;
+        web.evaluateJavascript("window.ilBusy?ilBusy():false", busy -> {
+            if (gone || started) return;
+            if ("true".equals(busy)) {
+                ui.postDelayed(sleep, 60_000);
+                return;
+            }
+            web.onPause();
+            web.pauseTimers();
+        });
+    }
+
+    private boolean started;
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        started = true;
+        ui.removeCallbacks(sleep);
+        if (!gone) {
+            web.resumeTimers();
+            web.onResume();
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        started = false;
+        ui.postDelayed(sleep, 30_000);
+        super.onStop();
+    }
+
+    private void openSettings(Intent... tries) {
+        for (Intent i : tries) {
+            try {
+                startActivity(i);
+                return;
+            } catch (Exception ignored) {
+                // на этой прошивке такой страницы нет, пробуем следующую
+            }
+        }
+        say("Откройте настройки приложения iLife вручную");
     }
 
     private void checkUpdate(boolean asked) {
@@ -282,6 +366,12 @@ public class MainActivity extends Activity {
             Notify.schedule(getApplicationContext(), json);
         }
 
+        /** Итоги iMoney для виджета (ilife-widget/1). Хранятся только в памяти приложения. */
+        @JavascriptInterface
+        public void widgetData(String json) {
+            MoneyWidget.save(getApplicationContext(), json);
+        }
+
         @JavascriptInterface
         public boolean notifyAllowed() {
             return Notify.allowed(getApplicationContext());
@@ -346,6 +436,30 @@ public class MainActivity extends Activity {
         public void notifySettings() {
             runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())));
+        }
+
+        /** {exact, battery}: разрешены ли точные будильники и не ограничивает ли система работу в фоне. */
+        @JavascriptInterface
+        public String notifyHealth() {
+            try {
+                android.os.PowerManager power = getSystemService(android.os.PowerManager.class);
+                return new JSONObject().put("exact", Notify.exact(getApplicationContext()))
+                        .put("battery", power.isIgnoringBatteryOptimizations(getPackageName()))
+                        .put("huawei", (Build.MANUFACTURER + Build.BRAND).toLowerCase(java.util.Locale.ROOT).matches(".*(huawei|honor).*"))
+                        .put("xiaomi", (Build.MANUFACTURER + Build.BRAND).toLowerCase(java.util.Locale.ROOT).matches(".*(xiaomi|redmi|poco).*")).toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface
+        public void notifyFix(String what) {
+            Uri self = Uri.parse("package:" + getPackageName());
+            Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self);
+            runOnUiThread(() -> {
+                if ("exact".equals(what) && Build.VERSION.SDK_INT >= 31) openSettings(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM", self), details);
+                else openSettings(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), details);
+            });
         }
 
         @JavascriptInterface
@@ -432,6 +546,10 @@ public class MainActivity extends Activity {
         boolean ok = result == RESULT_OK && data != null;
         if (request == PICK && picker != null) {
             Uri[] uris = null;
+            if (shooting) {   // камера возвращает снимок в нашем файле, а не в ответе
+                if (result == RESULT_OK && Shot.file(this).length() > 0) uris = new Uri[]{Shot.URI};
+                shooting = false;
+            } else
             if (ok && data.getClipData() != null) {
                 uris = new Uri[data.getClipData().getItemCount()];
                 for (int i = 0; i < uris.length; i++) uris[i] = data.getClipData().getItemAt(i).getUri();
@@ -454,6 +572,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (gone) return;
         web.evaluateJavascript("window.ilBack?ilBack():false", handled -> {
             if (!"true".equals(handled)) moveTaskToBack(true);
         });
@@ -462,12 +581,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        web.saveState(out);
+        if (!gone) web.saveState(out);
     }
 
     @Override
     protected void onDestroy() {
-        web.destroy();
+        ui.removeCallbacks(sleep);
+        if (!gone) web.destroy();
         super.onDestroy();
     }
 }

@@ -52,7 +52,7 @@ html[data-skin="projector"] .page-title { font-weight: 200; letter-spacing: -0.0
 html[data-skin="projector"] .btn-primary { border-radius: 62.4375rem; font-weight: 600; box-shadow: 0 0.75rem 2rem rgba(255, 138, 91, .22); }
 html[data-skin="projector"] .btn { border-radius: 62.4375rem; }
 html[data-skin="projector"] .sidebar { background: rgba(14, 15, 22, .86); border-right: 0.0625rem solid rgba(255, 255, 255, .08); -webkit-backdrop-filter: blur(1.5rem); backdrop-filter: blur(1.5rem); }
-html[data-skin="projector"] .sidebar-nav button { border-radius: 1.125rem; }
+html[data-skin="projector"] .sidebar-nav button { border-radius: var(--ht-r, 1.125rem); }
 html[data-skin="projector"] .sidebar-nav button.active { background: rgba(255, 138, 91, .16); color: #ffb08f; box-shadow: inset 0.1875rem 0 0 #ff8a5b; }
 html[data-skin="projector"] .mobile-nav { background: rgba(18, 19, 28, .78); border-color: rgba(255, 255, 255, .12); }
 html[data-skin="projector"] .mobile-nav button.active .pill { background: rgba(255, 138, 91, .22); color: #ffb08f; }
@@ -68,15 +68,15 @@ html[data-layout="wide"] main:has(#sc-ed[data-tab="board"]:not([hidden])) { max-
 .sbd-rows { display: flex; flex-direction: column; gap: 1.5rem; }
 .sbd-rh { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin: 0 0 0.5rem; }
 .sbd-rh b { font-size: 1rem; font-weight: 600; text-transform: none; overflow-wrap: anywhere; }
-.sbd-rh b i { display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 0.375rem; margin-right: 0.375rem; border-radius: 0.5rem; background: var(--md-primary); color: var(--md-on-primary); font-style: normal; font-size: 0.8125rem; }
+.sbd-rh b i { display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 0.375rem; margin-right: 0.375rem; border-radius: var(--ht-r, 0.5rem); background: var(--md-primary); color: var(--md-on-primary); font-style: normal; font-size: 0.8125rem; }
 .sbd-rh small { color: var(--md-on-variant); font-size: 0.8125rem; }
 .sbd-cnt { margin-left: auto; color: var(--md-on-variant); font-size: 0.75rem; }
 .sbd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 0.75rem; align-items: start; }
-.sbd-card { position: relative; border-radius: 1.25rem; padding: 0.375rem; background: var(--md-container); border: 0.0625rem solid var(--md-outline-variant); cursor: pointer; transition: box-shadow .2s var(--md-ease), transform .2s var(--md-ease); outline: none; }
+.sbd-card { position: relative; border-radius: var(--ht-r, 1.25rem); padding: 0.375rem; background: var(--md-container); border: 0.0625rem solid var(--md-outline-variant); cursor: pointer; transition: box-shadow .2s var(--md-ease), transform .2s var(--md-ease); outline: none; }
 .sbd-card:hover { transform: translateY(-0.125rem); }
 .sbd-card:focus-visible { box-shadow: 0 0 0 0.125rem var(--md-primary); }
 .sbd-card.is-on { box-shadow: 0 0 0 0.125rem var(--md-primary), 0 1.125rem 3rem color-mix(in oklab, var(--md-primary) 32%, transparent); border-color: transparent; }
-.sbd-pic { position: relative; width: 100%; border-radius: 0.875rem; overflow: hidden; background: #f4efe6; color: #6f675b; display: grid; place-items: center; }
+.sbd-pic { position: relative; width: 100%; border-radius: var(--ht-r, 0.875rem); overflow: hidden; background: #f4efe6; color: #6f675b; display: grid; place-items: center; }
 html[data-mode="dark"] .sbd-pic { background: #1a1b26; color: var(--md-on-variant); }
 .sbd-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .sbd-pic.is-missing::after { content: 'Рисунка нет на этом устройстве'; position: absolute; inset: 0; display: grid; place-items: center; padding: 0.75rem; text-align: center; font-size: 0.75rem; color: var(--md-on-variant); }
@@ -88,13 +88,13 @@ html[data-mode="dark"] .sbd-pic { background: #1a1b26; color: var(--md-on-varian
 @keyframes sbSpin { to { transform: rotate(360deg); } }
 @keyframes sbShine { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 @media (prefers-reduced-motion: reduce) { .sbd-spin, .sbd-card.is-busy .sbd-pic { animation-duration: 3s; } .sbd-card { transition: none; } }
-.sbd-add { min-height: 5.5rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.25rem; border: 0.125rem dashed var(--md-outline-variant); border-radius: 1.25rem; background: transparent; color: var(--md-on-variant); font: inherit; font-size: 0.8125rem; cursor: pointer; }
-.sbd-add:hover { border-color: var(--md-primary); color: var(--md-primary); }
+.sbd-add { min-height: 5.5rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.25rem; border: 0.125rem dashed var(--md-outline-variant); border-radius: var(--ht-r, 1.25rem); background: transparent; color: var(--md-on-variant); font: inherit; font-size: 0.8125rem; cursor: pointer; }
+.sbd-add:hover { border-color: var(--md-primary); color: var(--md-accent, var(--md-primary)); }
 .sbd-add .mi { width: 1.5rem; height: 1.5rem; }
 
 /* панель рисования внизу: стекло, поверх списка */
 .sbd-dock {
-    position: sticky; bottom: calc(var(--nav-h, 1rem) + 0.5rem); z-index: 20; margin: 1.5rem auto 0; padding: 0.75rem; border-radius: 1.75rem;
+    position: sticky; bottom: calc(var(--nav-h, 1rem) + 0.5rem); z-index: 20; margin: 1.5rem auto 0; padding: 0.75rem; border-radius: var(--ht-r, 1.75rem);
     background: color-mix(in oklab, var(--md-surface) 78%, transparent); border: 0.0625rem solid color-mix(in oklab, var(--md-outline) 45%, transparent);
     -webkit-backdrop-filter: blur(1.5rem) saturate(1.4); backdrop-filter: blur(1.5rem) saturate(1.4); box-shadow: 0 1.25rem 3.5rem rgba(0, 0, 0, .35);
 }
@@ -104,18 +104,18 @@ html[data-mode="dark"] .sbd-pic { background: #1a1b26; color: var(--md-on-varian
 .sbd-sel button .mi { width: 1rem; height: 1rem; }
 .sbd-sel button:hover { background: var(--md-container-highest); }
 .sbd-line { display: flex; align-items: flex-end; gap: 0.5rem; }
-.sbd-spark { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.75rem; color: var(--md-primary); }
-#sb-text { flex: 1 1 auto; min-width: 0; resize: none; max-height: 8.75rem; min-height: 2.75rem; padding: 0.6875rem 0.75rem; border-radius: 1.25rem; border: 0.0625rem solid transparent; background: var(--md-container); color: var(--md-on-surface); font: inherit; font-size: 0.9375rem; line-height: 1.4; }
+.sbd-spark { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.75rem; color: var(--md-accent, var(--md-primary)); }
+#sb-text { flex: 1 1 auto; min-width: 0; resize: none; max-height: 8.75rem; min-height: 2.75rem; padding: 0.6875rem 0.75rem; border-radius: var(--ht-r, 1.25rem); border: 0.0625rem solid transparent; background: var(--md-container); color: var(--md-on-surface); font: inherit; font-size: 0.9375rem; line-height: 1.4; }
 #sb-text:focus { outline: 0.125rem solid var(--md-primary); outline-offset: 0; }
 .sbd-go { flex: none; display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 1.25rem; border: none; border-radius: 62.4375rem; background: var(--md-primary); color: var(--md-on-primary); font: inherit; font-weight: 700; font-size: 0.9375rem; cursor: pointer; box-shadow: 0 0.625rem 1.75rem color-mix(in oklab, var(--md-primary) 30%, transparent); }
 .sbd-go:hover { filter: brightness(1.06); }
 .sbd-go .mi { width: 1.25rem; height: 1.25rem; }
 .sbd-opts { display: flex; gap: 0.5rem; margin: 0.625rem 0 0; overflow-x: auto; padding: 0.125rem 0.125rem 0.25rem; scrollbar-width: none; }
 .sbd-opts::-webkit-scrollbar { display: none; }
-.sbd-opt { flex: none; display: flex; flex-direction: column; gap: 0.125rem; min-width: 7.5rem; padding: 0.375rem 0.75rem 0.375rem 0.875rem; border-radius: 1.125rem; background: var(--md-container); }
+.sbd-opt { flex: none; display: flex; flex-direction: column; gap: 0.125rem; min-width: 7.5rem; padding: 0.375rem 0.75rem 0.375rem 0.875rem; border-radius: var(--ht-r, 1.125rem); background: var(--md-container); }
 .sbd-opt > span { font-size: 0.6875rem; color: var(--md-on-variant); }
 .sbd-opt select { appearance: none; -webkit-appearance: none; border: none; color: var(--md-on-surface); font: inherit; font-size: 0.875rem; font-weight: 600; padding: 0 1.125rem 0 0; margin: 0; min-height: 1.5rem; cursor: pointer; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%238a879c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right center / 0.75rem !important; }
-.sbd-opt select:focus-visible, .sbd-sel button:focus-visible, .sbd-go:focus-visible, .sbd-eng:focus-visible { outline: 0.125rem solid var(--md-primary); outline-offset: 0.0625rem; border-radius: 0.5rem; }
+.sbd-opt select:focus-visible, .sbd-sel button:focus-visible, .sbd-go:focus-visible, .sbd-eng:focus-visible { outline: 0.125rem solid var(--md-primary); outline-offset: 0.0625rem; border-radius: var(--ht-r, 0.5rem); }
 .sbd-opt:focus-within { box-shadow: 0 0 0 0.125rem var(--md-primary); }
 .sbd-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.75rem; margin-top: 0.5rem; padding: 0 0.25rem; }
 .sbd-keep { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; cursor: pointer; }
@@ -129,11 +129,11 @@ html[data-mode="dark"] .sbd-pic { background: #1a1b26; color: var(--md-on-varian
 .sbd-eng { margin-left: auto; display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2rem; padding: 0 0.75rem; border: none; border-radius: 62.4375rem; background: transparent; color: var(--md-on-variant); font: inherit; font-size: 0.8125rem; cursor: pointer; }
 .sbd-eng:hover { color: var(--md-on-surface); background: var(--md-hover); }
 .sbd-eng .mi { width: 1rem; height: 1rem; }
-@media (max-width: 30rem) { .sbd-go span { display: none; } .sbd-go { padding: 0 0.875rem; } .sbd-dock { border-radius: 1.5rem; padding: 0.625rem; } }
+@media (max-width: 30rem) { .sbd-go span { display: none; } .sbd-go { padding: 0 0.875rem; } .sbd-dock { border-radius: var(--ht-r, 1.5rem); padding: 0.625rem; } }
 
 /* ---------- 4. Настройки: движки рисования ---------- */
 .sbd-engs { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.5rem; }
-.sbd-e { display: flex; flex-direction: column; gap: 0.125rem; align-items: flex-start; text-align: left; padding: 0.75rem 0.875rem; border-radius: 1rem; border: 0.0625rem solid var(--md-outline-variant); background: transparent; color: var(--md-on-surface); font: inherit; cursor: pointer; }
+.sbd-e { display: flex; flex-direction: column; gap: 0.125rem; align-items: flex-start; text-align: left; padding: 0.75rem 0.875rem; border-radius: var(--ht-r, 1rem); border: 0.0625rem solid var(--md-outline-variant); background: transparent; color: var(--md-on-surface); font: inherit; cursor: pointer; }
 .sbd-e b { font-size: 0.9375rem; font-weight: 600; }
 .sbd-e small { font-size: 0.75rem; color: var(--md-on-variant); line-height: 1.3; }
 .sbd-e.is-on { border-color: var(--md-primary); background: color-mix(in oklab, var(--md-primary) 12%, transparent); }
@@ -142,7 +142,7 @@ html[data-mode="dark"] .sbd-pic { background: #1a1b26; color: var(--md-on-varian
 .sbd-fields input[type] { width: 100%; }
 .sbd-chk { display: flex; align-items: flex-start; gap: 0.5rem; margin-top: 0.875rem; font-size: 0.875rem; color: var(--md-on-variant); cursor: pointer; }
 .sbd-chk input { margin-top: 0.25rem; accent-color: var(--md-primary); }
-.sbd-code { margin: 0.5rem 0 0.75rem; padding: 0.75rem; max-height: 16rem; overflow: auto; border-radius: 0.875rem; background: var(--md-container); color: var(--md-on-surface); font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 0.75rem; line-height: 1.5; white-space: pre; user-select: all; }
+.sbd-code { margin: 0.5rem 0 0.75rem; padding: 0.75rem; max-height: 16rem; overflow: auto; border-radius: var(--ht-r, 0.875rem); background: var(--md-container); color: var(--md-on-surface); font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 0.75rem; line-height: 1.5; white-space: pre; user-select: all; }
 
 
 /* ---------- Иконки: в «Проекторе» вместо залитых Material — тонкие линейные (icons-line.js) ---------- */
@@ -167,13 +167,13 @@ html[data-skin="projector"][data-layout="compact"] .page-title { font-size: clam
 html[data-skin="projector"] .page-head { margin: 1.25rem 0 1.25rem; }
 
 /* карточки: стеклянный лист с тонкой линией, без заливки Material */
-html[data-skin="projector"] .card { border-radius: 1.75rem; background: var(--pj-glass); border: 0.0625rem solid var(--pj-line); padding: 1.375rem; }
+html[data-skin="projector"] .card { border-radius: var(--ht-r, 1.75rem); background: var(--pj-glass); border: 0.0625rem solid var(--pj-line); padding: 1.375rem; }
 html[data-skin="projector"] .card-title { font-size: 1.125rem; font-weight: 600; letter-spacing: -0.005em; gap: 0.875rem; }
 html[data-skin="projector"] .card-title .ico { width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--pj-coral-soft); border: 0.0625rem solid rgba(255, 138, 91, .3); color: var(--pj-coral); }
 html[data-skin="projector"] .card-title .ico .mi { width: 1.25rem; height: 1.25rem; }
 html[data-skin="projector"] .card-toggle { border: 0.0625rem solid var(--pj-line); }
 html[data-skin="projector"] .badge { border-radius: 62.4375rem; background: var(--pj-glass2); color: #cfcbe6; border: 0.0625rem solid var(--pj-line); font-weight: 500; }
-html[data-skin="projector"] .mv-banner { background: var(--pj-glass); border: 0.0625rem solid var(--pj-line); color: var(--md-on-surface); border-radius: 1.75rem; }
+html[data-skin="projector"] .mv-banner { background: var(--pj-glass); border: 0.0625rem solid var(--pj-line); color: var(--md-on-surface); border-radius: var(--ht-r, 1.75rem); }
 html[data-skin="projector"] .mv-banner > .mi { color: var(--pj-coral); }
 html[data-skin="projector"] .empty .ico-big { width: 5rem; height: 5rem; border-radius: 50%; background: var(--pj-coral-soft); border: 0.0625rem solid rgba(255, 138, 91, .28); color: var(--pj-coral); }
 html[data-skin="projector"] .empty b { font-weight: 600; }
@@ -199,9 +199,9 @@ html[data-skin="projector"] .fab .mi { width: 1.625rem; height: 1.625rem; }
 
 /* поля: стекло, радиус 1.25rem, фокус — лавандовая рамка */
 html[data-skin="projector"] input[type="text"], html[data-skin="projector"] input[type="password"], html[data-skin="projector"] input[type="search"], html[data-skin="projector"] input[type="number"],
-html[data-skin="projector"] input[type="date"], html[data-skin="projector"] input[type="time"], html[data-skin="projector"] input[type="url"], html[data-skin="projector"] input[type="email"],
+html[data-skin="projector"] input[type="date"], html[data-skin="projector"] input[type="month"], html[data-skin="projector"] input[type="time"], html[data-skin="projector"] input[type="url"], html[data-skin="projector"] input[type="email"],
 html[data-skin="projector"] input:not([type]), html[data-skin="projector"] textarea, html[data-skin="projector"] select {
-    background-color: var(--pj-glass); border: 0.0625rem solid var(--pj-line); border-radius: 1.25rem; min-height: 3rem; color: var(--pj-paper);
+    background-color: var(--pj-glass); border: 0.0625rem solid var(--pj-line); border-radius: var(--ht-r, 1.25rem); min-height: 3rem; color: var(--pj-paper);
 }
 html[data-skin="projector"] select { background-color: var(--pj-glass); }
 html[data-skin="projector"] input:hover, html[data-skin="projector"] textarea:hover, html[data-skin="projector"] select:hover { box-shadow: none; border-color: var(--pj-line2); }
@@ -233,7 +233,7 @@ html[data-skin="projector"][data-layout="wide"] .sidebar-header h2 { display: no
 html[data-skin="projector"][data-layout="wide"] .sidebar-header .ver-chip { padding: 0 0.375rem; min-height: 1.25rem; font-size: 0.625rem; background: transparent; color: #8f8da6; }
 html[data-skin="projector"][data-layout="wide"] .sidebar-header .ver-chip > span:first-child, html[data-skin="projector"][data-layout="wide"] .sidebar-header .ver-chip .mi { display: none; }
 html[data-skin="projector"][data-layout="wide"] .sidebar-nav { width: 100%; align-items: center; gap: 0.125rem; padding: 0.25rem 0.5rem 1rem; }
-html[data-skin="projector"][data-layout="wide"] .sidebar-nav button { flex-direction: column; justify-content: center; gap: 0.1875rem; width: 100%; min-height: 3.625rem; padding: 0.375rem 0.125rem; border-radius: 1.125rem; text-align: center; font-size: 0.6875rem; font-weight: 500; line-height: 1.15; box-shadow: none; }
+html[data-skin="projector"][data-layout="wide"] .sidebar-nav button { flex-direction: column; justify-content: center; gap: 0.1875rem; width: 100%; min-height: 3.625rem; padding: 0.375rem 0.125rem; border-radius: var(--ht-r, 1.125rem); text-align: center; font-size: 0.6875rem; font-weight: 500; line-height: 1.15; box-shadow: none; }
 html[data-skin="projector"][data-layout="wide"] .sidebar-nav button .mi { width: 1.5rem; height: 1.5rem; }
 html[data-skin="projector"][data-layout="wide"] .sidebar-nav button span { overflow-wrap: anywhere; }
 html[data-skin="projector"][data-layout="wide"] .sidebar-nav .nav-go { display: none; }
@@ -251,14 +251,14 @@ html[data-skin="projector"][data-layout="compact"] .sidebar-nav button.active { 
 html[data-skin="projector"] .ver-chip { background: var(--pj-glass); border: 0.0625rem solid var(--pj-line); color: #cfcbe6; }
 
 /* блок входа в общий аккаунт (js/mm-account.js — общий для всех сайтов, свои стили) приводим к «Проектору» */
-html[data-skin="projector"] .mma-card input { padding: 0.75rem 1rem; border-radius: 1.25rem; border: 0.0625rem solid var(--pj-line); background: var(--pj-glass); color: var(--pj-paper); }
+html[data-skin="projector"] .mma-card input { padding: 0.75rem 1rem; border-radius: var(--ht-r, 1.25rem); border: 0.0625rem solid var(--pj-line); background: var(--pj-glass); color: var(--pj-paper); }
 html[data-skin="projector"] .mma-card input:focus { outline: none; border-color: var(--pj-lav); box-shadow: 0 0 0 0.1875rem rgba(183, 163, 255, .2); }
 html[data-skin="projector"] .mma-card button { min-height: 2.75rem; padding: 0.375rem 1.125rem; border-radius: 62.4375rem; border: 0.0625rem solid var(--pj-line2); background: transparent; color: var(--pj-paper); }
 html[data-skin="projector"] .mma-card button.mma-main { background: var(--pj-coral); border-color: transparent; color: #1a0e0a; font-weight: 700; box-shadow: 0 0.625rem 1.75rem rgba(255, 138, 91, .28); }
 html[data-skin="projector"] .mma-links a { color: var(--pj-coral-text); }
 
 /* ---------- 6. Настройки по разделам (js/settings-nav.js) ---------- */
-html[data-skin="projector"] .sg-item { border-radius: 1.5rem; background: var(--pj-glass); border: 0.0625rem solid var(--pj-line); color: var(--md-on-surface); }
+html[data-skin="projector"] .sg-item { border-radius: var(--ht-r, 1.5rem); background: var(--pj-glass); border: 0.0625rem solid var(--pj-line); color: var(--md-on-surface); }
 html[data-skin="projector"] .sg-item:hover { background: var(--pj-glass2); }
 html[data-skin="projector"] .sg-item.is-on { background: var(--pj-coral-soft); border-color: rgba(255, 138, 91, .35); }
 html[data-skin="projector"] .sg-ico { border-radius: 50%; background: var(--pj-coral-soft); border: 0.0625rem solid rgba(255, 138, 91, .3); color: var(--pj-coral); }
