@@ -23,7 +23,9 @@ namespace ILifeLite
     {
         internal const string Exe = "iLifeLite.exe";
         internal static bool IsTest { get { return File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "test.flag")); } }
-        internal static string DataDir(bool test) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), test ? "iLife 3.0 Test" : "iLife Lite"); }
+        // Только проверочная программа: второе «устройство» для проверки облака (ILIFE_TEST_DEVICE=2). Рабочая iLife переменную не читает.
+        internal static readonly string Device = IsTest && Environment.GetEnvironmentVariable("ILIFE_TEST_DEVICE") == "2" ? " 2" : "";
+        internal static string DataDir(bool test) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), test ? "iLife 3.0 Test" + Device : "iLife Lite"); }
         internal static string PreviousVersion(string dataDir)
         {
             try {

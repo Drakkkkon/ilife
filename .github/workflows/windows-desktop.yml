@@ -56,6 +56,8 @@ jobs:
           node tools/release.cjs stage windows-lite/out
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:NSISDIR = "${env:ProgramFiles(x86)}\NSIS"
+          node windows-lite/make-installer.cjs windows-lite/out --test ${{ steps.version.outputs.version }}-proverka
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node windows-lite/make-installer.cjs windows-lite/out
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node windows-lite/make-installer.cjs windows-lite/out --qa

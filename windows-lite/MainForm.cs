@@ -22,7 +22,7 @@ namespace ILifeLite
         internal static readonly string LocalSite = FindSite();
         private static string FindSite() { var p = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "site"); return File.Exists(Path.Combine(p, "ilife", "index.html")) ? p : null; }
         internal static readonly bool IsTest = Rollback.IsTest;
-        private readonly string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), IsTest ? "iLife 3.0 Test" : "iLife Lite");
+        private readonly string dataDir = Rollback.DataDir(IsTest);
         private string Start { get { return LocalSite != null ? home + "index.html" : home; } }   // у папки с файлами нет «главной страницы»
         // Windows 11 native DWM appearance; preserve the standard resizable caption,
         // Snap Layouts, system menu, accessibility and WebView2 profile.
@@ -166,7 +166,7 @@ namespace ILifeLite
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = true;
             core.Settings.IsZoomControlEnabled = true;
-            core.DocumentTitleChanged += (s, e) => { var tt = core.DocumentTitle; Text = (string.IsNullOrEmpty(tt) ? "iLife" : tt) + (IsTest ? " — проверочная сборка" : ""); };
+            core.DocumentTitleChanged += (s, e) => { var tt = core.DocumentTitle; Text = (string.IsNullOrEmpty(tt) ? "iLife" : tt) + (IsTest ? " — проверочная сборка" + (Rollback.Device == "" ? "" : ", устройство" + Rollback.Device) : ""); };
             // чужие адреса — в обычный браузер; вход Google — в окне программы (оно вернёт ответ странице)
             core.NewWindowRequested += async (s, e) =>
             {

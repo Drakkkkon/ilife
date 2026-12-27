@@ -52,9 +52,11 @@ if ($Stage -eq 'Admin') {
     # убирается только созданное этой проверкой
     Say ''; Say 'Уборка'
     if ($made) {
-      $sid = (Get-LocalUser $user).SID.Value; Get-CimInstance Win32_Process | Where-Object { (Invoke-CimMethod $_ GetOwnerSid -ErrorAction SilentlyContinue).Sid -eq $sid } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep 3
-      if ($drive) { "select vdisk file=`"$vhd`"`ndetach vdisk" | Set-Content "$root\d2.txt" -Encoding ascii; diskpart /s "$root\d2.txt" | Out-Null }
-      Remove-LocalUser $user; for ($i = 0; $i -lt 10; $i++) { $pr = Get-CimInstance Win32_UserProfile | Where-Object SID -eq $sid; if (-not $pr) { break }; try { Remove-CimInstance $pr -ErrorAction Stop } catch { Start-Sleep 3 } }
+      function Quiet([scriptblock]$do) { try { & $do } catch { Say "      при уборке: $($_.Exception.Message)" } }   # сбой одного шага не мешает остальным
+      $sid = (Get-LocalUser $user).SID.Value
+      Quiet { Get-CimInstance Win32_Process | Where-Object { try { (Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction Stop).Sid -eq $sid } catch { $false } } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep 3 }
+      Quiet { if ($drive) { "select vdisk file=`"$vhd`"`ndetach vdisk" | Set-Content "$root\d2.txt" -Encoding ascii; diskpart /s "$root\d2.txt" | Out-Null } }
+      Quiet { Remove-LocalUser $user }; for ($i = 0; $i -lt 10; $i++) { $pr = Get-CimInstance Win32_UserProfile | Where-Object SID -eq $sid; if (-not $pr) { break }; try { Remove-CimInstance $pr -ErrorAction Stop } catch { Start-Sleep 3 } }
       Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue
       Check 'временная учётная запись, её папка и диск убраны' (-not (Get-LocalUser $user -ErrorAction SilentlyContinue) -and -not (Test-Path $root) -and -not (Get-CimInstance Win32_UserProfile | Where-Object SID -eq $sid))
     }
@@ -92,15 +94,16 @@ const n=Date.now();for(let i=0;i<40;i++)ideas.push({id:'pw'+i,text:'Вымышл
 for(let i=0;i<60;i++)extra.push({id:'pt'+i,kind:'finance_tx',type:'expense',date:'2026-12-01',time:'',amountMinor:1000+i,currency:'KZT',category:'Еда',note:'вымышленная',createdAt:n,updatedAt:n});LS.set('extra',extra);
 localStorage.setItem('proverka_metka','localStorage цел');document.cookie='proverka_vhod=cookie; max-age=864000; path=/; secure';
 await new Promise((ok,no)=>{const r=indexedDB.open('proverka',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>{const t=r.result.transaction('s','readwrite');t.objectStore('s').put('IndexedDB цел','k');t.oncomplete=()=>{r.result.close();ok()};t.onerror=no};r.onerror=no});
-if(typeof ILStore!=='undefined'&&ILStore.flush)await ILStore.flush();await new Promise(r=>setTimeout(r,2500));return APP_VERSION
+if(typeof ILStore!=='undefined'&&ILStore.flush)await ILStore.flush();return APP_VERSION
 '@
-  Check 'открыта версия 2.x, записи созданы' ("$v" -like '2.*') "внутри $v"; PageClose $p; AppStop $exe -Hard; $script:oldProg = Tree $dir
+  # браузер пишет localStorage на диск с задержкой в секунды, cookie — до 30 секунд, а у 2.23.2 нет команды «закройся»
+  Check 'открыта версия 2.x, записи созданы' ("$v" -like '2.*') "внутри $v"; PageClose $p; Start-Sleep 45; AppStop $exe -Hard; $script:oldProg = Tree $dir
 }
 $look = "const db=await new Promise((ok,no)=>{const r=indexedDB.open('proverka',1);r.onsuccess=()=>{const g=r.result.transaction('s').objectStore('s').get('k');g.onsuccess=()=>{ok(g.result);r.result.close()}};r.onerror=no}).catch(()=>'нет');return JSON.stringify({v:APP_VERSION,i:ideas.filter(x=>/^pw\d+`$/.test(x.id)&&x.text.startsWith('Вымышленная идея')).length,t:extra.filter(x=>/^pt\d+`$/.test(x.id)).reduce((a,x)=>a+x.amountMinor,0),l:localStorage.getItem('proverka_metka'),c:document.cookie.includes('proverka_vhod=cookie'),db})"
 function Whole($what, $want) { AppStart $exe 9332; $p = PageReady 9332; $r = Js $p $look | ConvertFrom-Json; PageClose $p; AppStop $exe; Check "${what}: внутри версия $want" ($r.v -like $want) $r.v; Check "${what}: 40 идей и 60 операций на месте" ($r.i -eq 40 -and $r.t -eq 61770) "идей $($r.i), сумма $($r.t)"; Check "${what}: профиль и данные входа на месте" ($r.l -eq 'localStorage цел' -and $r.db -eq 'IndexedDB цел' -and $r.c) "localStorage: $($r.l); IndexedDB: $($r.db); cookie: $($r.c)" }
 
 Part '3. Обновление 2.23.2 → 3.0.0 настоящим установщиком' {
-  Snap; $t = Get-Date; Check 'код 0' (($c = Setup $new '/S') -eq 0) "код $c"; Say "      обновление заняло $([math]::Round(((Get-Date) - $t).TotalSeconds, 1)) с"; Check 'номер 3.0.0' ((Ver) -eq '3.0.0') (Ver); Check 'файлы программы как при чистой установке' ((Tree $dir 'Uninstall\.exe') -eq $fresh); Check 'записи не изменились побайтно' ((Records) -eq $s.rec)
+  Whole 'до обновления' '2.*'; Snap; $t = Get-Date; Check 'код 0' (($c = Setup $new '/S') -eq 0) "код $c"; Say "      обновление заняло $([math]::Round(((Get-Date) - $t).TotalSeconds, 1)) с"; Check 'номер 3.0.0' ((Ver) -eq '3.0.0') (Ver); Check 'файлы программы как при чистой установке' ((Tree $dir 'Uninstall\.exe') -eq $fresh); Check 'записи не изменились побайтно' ((Records) -eq $s.rec)
   Check '2.23.2 сохранена побайтно' ((Tree "$prev\program") -eq $oldProg -and (Get-Content "$prev\version.txt") -eq '2.23.2'); Check 'копия программы: SHA-256 каждого файла' (($x = Sums $prev 'program') -eq 'сошлось') $x; Check 'копия записей: SHA-256 каждого файла' (($x = Sums $prev 'data') -eq 'сошлось') $x; Check 'остатков нет' (-not (Leftovers))
   Whole 'после обновления' '3.0.0'
 }
@@ -152,10 +155,13 @@ Part '9. Обрыв установки: процесс исчезает без �
 }
 
 Part '10. Память, процессор, запуск, 100 000 операций' {
+  # крестик окна — это команда SC_CLOSE. CloseMainWindow шлёт другую команду, на неё программа закрывается совсем, как при завершении работы Windows
+  Add-Type -Namespace Win -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
+  function Press-Cross($exe) { $m = Get-Process iLifeLite | Where-Object { $_.Path -eq $exe -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1; if (-not $m) { throw 'окно iLife не найдено' }; [void][Win.Api]::PostMessage($m.MainWindowHandle, 0x112, [IntPtr]0xF060, [IntPtr]::Zero) }
   Remove-Item $dir, $prev, $re, $ini -Recurse -Force -ErrorAction SilentlyContinue; Check '3.0.0 для замеров' ((Setup $new '/S') -eq 0)
   $start = @(); $win = @(); $tray = @(); $cw = @(); $ct = @()
   for ($i = 0; $i -lt $Runs; $i++) { $w = [Diagnostics.Stopwatch]::StartNew(); AppStart $exe 9334; $p = PageReady 9334; $start += [int]$w.ElapsedMilliseconds; PageClose $p; Start-Sleep 20; $u = AppUse $exe 10; $win += $u.MB; $cw += $u.CPU
-    $m = Get-Process iLifeLite | Where-Object Path -eq $exe | Select-Object -First 1; [void]$m.CloseMainWindow(); Start-Sleep 25; if ($i -eq 0) { Check 'крестик убирает iLife в трей, программа работает' ([bool](AppProcs $exe)) }; $u = AppUse $exe 10; $tray += $u.MB; $ct += $u.CPU; AppStop $exe; if ($i -eq 0) { Check 'закрывается по просьбе установщика' (-not (AppProcs $exe)) } }
+    Press-Cross $exe; Start-Sleep 25; if ($i -eq 0) { Check 'крестик убирает iLife в трей, программа работает' ([bool](AppProcs $exe)) }; $u = AppUse $exe 10; $tray += $u.MB; $ct += $u.CPU; AppStop $exe; if ($i -eq 0) { Check 'закрывается по просьбе установщика' (-not (AppProcs $exe)) } }
   Keep 'Запуск до готовой страницы' $start 'мс'; Keep 'Память в окне' $win 'МБ'; Keep 'Память в трее' $tray 'МБ'; Keep 'Процессор в окне, покой' $cw '%'; Keep 'Процессор в трее' $ct '%'
   AppStart $exe 9335; $p = PageReady 9335
   $r = Js $p @'
@@ -166,6 +172,12 @@ let q=5;const R=n=>(q=(q*48271)%2147483647)%n,T=todayKey(),cats=['Продукт
   Keep 'iMoney 100 000: открыть обзор' $o 'мс'; Keep 'iMoney 100 000: открыть «Мой день»' $d 'мс'; Keep 'iMoney 100 000: сохранить одну операцию' $one 'мс'; PageClose $p; $rs = @()
   for ($i = 0; $i -lt [math]::Min(3, $Runs); $i++) { AppStop $exe; $w = [Diagnostics.Stopwatch]::StartNew(); AppStart $exe 9336; $p = PageReady 9336 180; $rs += [int]$w.ElapsedMilliseconds; $n = Js $p 'return imTx().length'; PageClose $p }
   Keep 'iMoney 100 000: запуск' $rs 'мс'; Check 'после перезапусков все операции на месте' ($n -eq $r.n + $Runs) "$n из $($r.n + $Runs)"; $u = AppUse $exe 10; Keep 'Память в окне со 100 000 операций' @($u.MB) 'МБ'; AppStop $exe
+}
+Part '11. Проверочная «iLife 3.0 Test»: два отдельных устройства для проверки облака' {
+  $ts = Get-ChildItem $Work -Filter 'iLife_3.0_Test_Setup_*.exe' | Select-Object -First 1; if (-not $ts) { Say '      пропущено: нет установщика'; return }; $main = Tree $dir; Check 'установка, код 0' ((Setup $ts.FullName '/S') -eq 0); $td = Join-Path $env:LOCALAPPDATA 'Programs\iLife 3.0 Test'; $te = Join-Path $td 'iLifeLite.exe'
+  AppStart $te 9341; $a = PageReady 9341; $env:ILIFE_TEST_DEVICE = '2'; try { AppStart $te 9342 } finally { Remove-Item Env:ILIFE_TEST_DEVICE }; $b = PageReady 9342
+  $q = "return IL_TEST+' '+ACCT_APP+' '+ACCT_GUARD+' '+G_FOLDER_NAME"; Check 'облако отдельное: ilife-test, ilife3-test, «iLife Test»' ((Js $a $q) -eq 'true ilife-test ilife3-test iLife Test' -and (Js $b $q) -eq 'true ilife-test ilife3-test iLife Test') (Js $a $q)
+  [void](Js $a "ideas.push({id:'только1',text:'x',createdAt:1,files:[]});saveIdeas()"); Check 'записи двух устройств не смешиваются' (-not (Js $b "return ideas.some(i=>i.id==='только1')")); PageClose $a; PageClose $b; AppStop $te -Hard; Check 'рабочая программа рядом не изменилась' ((Tree $dir) -eq $main); Check 'удаление, код 0' ((Setup (Join-Path $td 'Uninstall.exe') "/S _?=$td") -eq 0)
 }
 ConvertTo-Json ([ordered]@{ os = (Get-CimInstance Win32_OperatingSystem).Caption; build = [Environment]::OSVersion.Version.ToString(); passed = $script:Good; failed = $script:Bad; measures = $script:Num }) -Depth 6 | Set-Content (Join-Path (Split-Path $Out) 'Otchet_Windows11_zamery.json') -Encoding UTF8
 Say ''; Say 'Проверки закончены'

@@ -18,7 +18,7 @@ namespace ILifeLite
             if(args.Contains("--self-test-rollback")){try{Rollback.SelfTest();Environment.ExitCode=0;}catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=1;}return;}
             if(args.Contains("--rollback-apply")){Environment.ExitCode=Rollback.Apply(args);return;}
             // Проверочная сборка (рядом лежит test.flag) хранит данные отдельно, установленная iLife и её записи не затрагиваются.
-            string tag = MainForm.IsTest ? ".test" : "";
+            string tag = MainForm.IsTest ? ".test" + Rollback.Device.Trim() : "";
             bool first;
             using (var mutex = new Mutex(true, "kz.drakkkkon.ilifelite.single" + tag, out first))
             {

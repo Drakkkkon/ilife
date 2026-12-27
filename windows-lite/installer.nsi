@@ -516,7 +516,10 @@ Function GiveUp
       StrCpy $R7 "Прежняя версия $OldVer на месте, замена её файлов не начиналась. Записи не изменены."
     ${EndIf}
   ${Else}
+    ; номер мог остаться и от прошлой прерванной установки; запись о программе в другой папке не трогается
+    ReadRegStr $0 HKCU "${REGKEY}" "InstallLocation"
     ${If} $RegDone == 1
+    ${OrIf} $0 == $INSTDIR
       DeleteRegKey HKCU "${REGKEY}"
       DeleteRegKey HKCU "Software\${APPKEY}"
     ${EndIf}

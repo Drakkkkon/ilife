@@ -34,6 +34,7 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -y -q nsis
           dotnet publish windows-lite/ILifeLite.csproj -c Release -o windows-lite/out
           node tools/release.cjs stage windows-lite/out
+          node windows-lite/make-installer.cjs windows-lite/out --test 3.0.0-proverka
           node windows-lite/make-installer.cjs windows-lite/out --qa
           node windows-lite/make-installer.cjs windows-lite/out
           node tools/release.cjs manifest windows-lite/dist/iLife_Desktop_Setup_v3.0.0.exe
@@ -57,6 +58,42 @@ jobs:
         with: { name: android-kit, path: kit/android, retention-days: 1 }
       - uses: actions/upload-artifact@v4
         with: { name: kandidat, path: kit/vypusk, retention-days: 7 }
+  # Инструмент подписи для владельца: собирается и проверяется с временным ключом. Настоящего ключа здесь нет и быть не может
+  podpis:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: kandidat, path: vypusk }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - name: Комплект
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'; New-Item podpis -ItemType Directory | Out-Null
+          & "$env:JAVA_HOME\bin\jlink.exe" --add-modules java.base,java.logging,jdk.crypto.ec --strip-debug --no-man-pages --no-header-files --compress zip-6 --output podpis\java; if ($LASTEXITCODE) { exit 1 }
+          Copy-Item (Get-ChildItem "$env:ANDROID_HOME\build-tools\35*\lib\apksigner.jar" | Select-Object -Last 1) podpis\apksigner.jar
+          Copy-Item android\podpis\* podpis\; Copy-Item vypusk\iLife_v3.0.0_unsigned.apk podpis\
+          Get-ChildItem podpis -File | Where-Object Name -ne 'PROCHTI.md' | ForEach-Object { (Get-FileHash $_).Hash.ToLower() + '  ' + $_.Name } | Set-Content podpis\SHA256SUMS.txt -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with: { name: podpis, path: podpis, retention-days: 7 }
+      - name: Проверка инструмента временными ключами
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'; $j = "$PWD\podpis\java\bin\java.exe"; $s = "$PWD\podpis\apksigner.jar"; $k = "$env:RUNNER_TEMP\k"; New-Item $k -ItemType Directory | Out-Null
+          foreach ($n in 'a', 'b') { & "$env:JAVA_HOME\bin\keytool.exe" -genkeypair -keystore "$k\$n.jks" -storepass vremennyj1 -keypass vremennyj1 -alias ilife -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Proverka $n" 2>$null }
+          & $j -jar $s sign --v4-signing-enabled false --ks "$k\a.jks" --ks-pass pass:vremennyj1 --out "$k\old.apk" podpis\iLife_v3.0.0_unsigned.apk
+          $x = [regex]::Match((& $j -jar $s verify --print-certs "$k\old.apk" | Out-String), 'SHA-256 digest: ([0-9a-f]{64})').Groups[1].Value; Compress-Archive "$k\a.jks" "$k\a.zip"; Compress-Archive "$k\b.jks" "$k\b.zip"
+          function Sign($pass, $key, $exp, $old) { $a = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'podpis\Podpisat_APK.ps1', '-Auto', '-Key', $key, '-Expect', $exp; if ($old) { $a += '-Old', $old }; $pass | powershell @a | Out-Host; $LASTEXITCODE }
+          function Want($t, $ok) { if (-not $ok) { Write-Host "СБОЙ $t"; exit 1 }; Write-Host "ok   $t" }
+          Want 'неверный пароль: отказ, файла нет' ((Sign 'neverno' "$k\a.zip" $x "$k\old.apk") -eq 1 -and -not (Test-Path podpis\iLife_v3.0.0.apk))
+          Want 'чужой ключ: отказ, файл помечен' ((Sign 'vremennyj1' "$k\b.zip" $x "$k\old.apk") -eq 1 -and (Test-Path podpis\iLife_v3.0.0.apk.NE_USTANAVLIVAT) -and -not (Test-Path podpis\iLife_v3.0.0.apk))
+          Want 'прежний APK не iLife: отказ до пароля' ((Sign 'vremennyj1' "$k\a.zip" ('0' * 64) "$k\old.apk") -eq 1)
+          Want 'верный ключ из архива' ((Sign 'vremennyj1' "$k\a.zip" $x "$k\old.apk") -eq 0 -and (Test-Path podpis\iLife_v3.0.0.apk) -and (Get-Content podpis\Otchet_podpis.txt -Raw) -match 'да, сверено')
+          Want 'временный ключ стёрт' (-not (Get-ChildItem $env:TEMP -Filter 'ilife-key-*'))
+          Get-Content podpis\Otchet_podpis.txt; exit 0
   windows:
     needs: build
     strategy:
@@ -101,6 +138,7 @@ jobs:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
           arch: x86_64
+          profile: pixel_c
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
