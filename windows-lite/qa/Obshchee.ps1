@@ -18,8 +18,9 @@ function AppProcs($exe) { $all = @(Get-CimInstance Win32_Process | Where-Object 
 function AppStop($exe, [switch]$Hard) { if (-not (AppProcs $exe)) { return }; if (-not $Hard) { Start-Process $exe -ArgumentList '--shutdown'; for ($i = 0; $i -lt 40 -and (AppProcs $exe); $i++) { Start-Sleep -Milliseconds 250 } }; foreach ($i in (AppProcs $exe)) { Stop-Process -Id $i -Force -ErrorAction SilentlyContinue }; for ($i = 0; $i -lt 40 -and (AppProcs $exe); $i++) { Start-Sleep -Milliseconds 250 }; Start-Sleep -Milliseconds 700 }
 function AppUse($exe, $sec) { $ids = AppProcs $exe; $cpu = { $s = 0.0; foreach ($i in $ids) { $q = Get-Process -Id $i -ErrorAction SilentlyContinue; if ($q) { $s += $q.TotalProcessorTime.TotalSeconds } }; $s }; $a = & $cpu; Start-Sleep $sec; $b = & $cpu; $m = 0; foreach ($i in $ids) { $q = Get-Process -Id $i -ErrorAction SilentlyContinue; if ($q) { $m += $q.PrivateMemorySize64 } }; [pscustomobject]@{ MB = [math]::Round($m / 1MB); CPU = [math]::Round(100 * [math]::Max(0, $b - $a) / $sec / [Environment]::ProcessorCount, 2) } }
 
+$script:WebArgs = ''
 # ---------- страница iLife: WebView2 сам открывает порт DevTools по переменной окружения, программа при этом обычная ----------
-function AppStart($exe, $port, $arg) { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port --remote-allow-origins=*"; try { if ($arg) { Start-Process $exe -ArgumentList $arg } else { Start-Process $exe } } finally { Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS } }
+function AppStart($exe, $port, $arg) { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port --remote-allow-origins=* $($script:WebArgs)"; try { if ($arg) { Start-Process $exe -ArgumentList $arg } else { Start-Process $exe } } finally { Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS } }
 function PageOpen($port, $sec = 60) {
   $end = (Get-Date).AddSeconds($sec); $why = 'нет ответа'
   while ((Get-Date) -lt $end) {

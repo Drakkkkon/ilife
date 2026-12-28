@@ -21,7 +21,7 @@ if ($Stage -eq '') {
   if (-not $wv) { Finish 'СТОП: нет компонента Microsoft Edge WebView2.' }
   while (Get-Process iLifeLite -ErrorAction SilentlyContinue) { if ($Auto) { Finish 'СТОП: iLife открыта.' }; Read-Host 'Закройте свою iLife: значок в трее → «Выйти». Затем нажмите Enter' | Out-Null }
   $before = Owner; Say "Ваша iLife: $($before.version). Её файлы и записи не меняются, запомнены только суммы."
-  if (-not $Auto) { Write-Host "`nДальше Windows спросит разрешение администратора: нужно создать временную учётную запись «$user».`nПроверка займёт 15–30 минут. Окна iLife будут открываться и закрываться сами, не трогайте их.`n" }
+  if (-not $Auto) { Write-Host "`nДальше Windows спросит разрешение администратора: нужно создать временную учётную запись «$user».`nПроверка займёт 40–70 минут. Окна iLife будут открываться и закрываться сами, не трогайте их.`n" }
   $a = "-NoProfile -ExecutionPolicy Bypass -File `"$me`" -Stage Admin -Out `"$out`" -KillStep $KillStep -Runs $Runs -Long $Long$(if ($Auto) { ' -Auto' })"
   try { if ($Auto) { Start-Process powershell -ArgumentList $a -Wait -NoNewWindow } else { Start-Process powershell -ArgumentList $a -Wait -Verb RunAs } } catch { Finish "Проверка не начата: $($_.Exception.Message)" }
   Say ''; Say 'Ваша iLife после проверки'; $after = Owner
@@ -114,6 +114,15 @@ Part '4. Переустановка 3.0.0 при открытой програм
   [IO.File]::WriteAllText("$dir\site\ilife\index.html", 'порча'); Check 'переустановка чинит испорченный файл' ((Setup $new '/S') -eq 0 -and (Tree $dir 'Uninstall\.exe') -eq $fresh)
 }
 
+Part '4а. Без интернета, повторный запуск, масштаб экрана, нет WebView2' {
+  $script:WebArgs = '--host-resolver-rules="MAP * ~NOTFOUND"'; try { Whole 'без интернета' '3.0.0' } finally { $script:WebArgs = '' }
+  AppStart $exe 9351; $p = PageReady 9351; PageClose $p; Start-Process $exe; Start-Sleep 5; $n = @(Get-Process iLifeLite -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }).Count; Check 'второй запуск показывает то же окно, второй программы нет' ($n -eq 1) "программ: $n"; AppStop $exe
+  foreach ($k in '1', '1.25', '1.5', '1.75', '2') { $script:WebArgs = "--force-device-scale-factor=$k"; try { AppStart $exe 9352; $p = PageReady 9352; $o = Js $p "const o=[];for(const t of TABS){showTab(t);await new Promise(r=>setTimeout(r,50));if(document.documentElement.scrollWidth>innerWidth+1)o.push(t)}showTab('today');return JSON.stringify([TABS.length,devicePixelRatio,o])" | ConvertFrom-Json; PageClose $p; Check "масштаб $([double]::Parse($k, [Globalization.CultureInfo]::InvariantCulture) * 100) %: страниц $($o[0]), за экран не вылезает ни одна" (@($o[2]).Count -eq 0) (@($o[2]) -join ', ') } finally { $script:WebArgs = ''; AppStop $exe } }
+  Add-Type -Namespace Win -Name Dlg -MemberDefinition '[DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);'
+  $r0 = Records; $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = Join-Path $env:TEMP 'net-takoy-papki'; try { $q = Start-Process $exe -PassThru } finally { Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER }; $seen = $false; for ($i = 0; $i -lt 40 -and -not $seen; $i++) { Start-Sleep -Milliseconds 500; $h = [IntPtr]::Zero; while (($h = [Win.Dlg]::FindWindowEx([IntPtr]::Zero, $h, '#32770', $null)) -ne [IntPtr]::Zero) { $id = 0; [void][Win.Dlg]::GetWindowThreadProcessId($h, [ref]$id); if ($id -eq $q.Id) { $seen = $true; break } } }
+  Check 'WebView2 не найден: программа показывает сообщение, а не пропадает молча' $seen; Stop-Process -Id $q.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 1; Check 'записи при этом не изменились' ((Records) -eq $r0)
+}
+
 Part '5. Возврат на 2.23.2 из меню iLife и снова 3.0.0' {
   function Back { $tmp = Join-Path $env:TEMP 'iLifeRollback.exe'; Copy-Item $exe $tmp -Force; $p = Start-Process $tmp -ArgumentList "--rollback-apply `"$dir`" `"$data`" main" -PassThru; $h = $p.Handle; if (-not $p.WaitForExit(90000)) { $p.Kill(); return 'окно с ошибкой' }; Start-Sleep 3; AppStop $exe -Hard; $p.ExitCode }
   Check 'возврат, код 0' (($c = Back) -eq 0) "код $c"; Check 'номер 2.23.2' ((Ver) -eq '2.23.2') (Ver); Check 'файлы 2.23.2 побайтно' ((Tree $dir) -eq $oldProg); Check '3.0.0 отложена, список сумм верный' (($x = Sums $prev 'program') -eq 'сошлось') $x; Whole 'после возврата' '2.*'
@@ -158,7 +167,7 @@ Part '9. Обрыв установки: процесс исчезает без �
 Part '9а. Аварии: пропажа служебных файлов, запрет чтения, ссылки, два установщика' {
   $keep = Join-Path $env:TEMP 'keep'; if (-not (Test-Path "$keep\P")) { throw 'нет эталона из части 9' }; $jr = Join-Path $data 'update-state'; $dropped = Join-Path $env:LOCALAPPDATA 'qa-dropped'
   # эталон записей: после каждого сценария они обязаны совпасть побайтно
-  function Start-Over { Get-ChildItem $rec -Recurse -Force -Directory -ErrorAction SilentlyContinue | Out-Null; Remove-Item $dir, $prev, $re, $ini, $jr, "$jr.tmp", $dropped -Recurse -Force -ErrorAction SilentlyContinue; Copy-Item "$keep\P" $dir -Recurse; Copy-Item "$keep\V" $prev -Recurse; Set-ItemProperty $key DisplayVersion '2.23.2' }
+  function Start-Over { Remove-Item $dir, $prev, $re, $ini, $jr, "$jr.tmp", $dropped -Recurse -Force -ErrorAction SilentlyContinue; Copy-Item "$keep\P" $dir -Recurse; Copy-Item "$keep\V" $prev -Recurse; if (-not (Test-Path $key)) { New-Item $key -Force | Out-Null }; Set-ItemProperty $key DisplayVersion '2.23.2' }
   # правда ли то, что сказал установщик. Возвращает пустую строку или описание лжи
   function Lie($code, [switch]$Done) {
     $e = @(); if ((Records) -ne $s.rec) { $e += 'ЗАПИСИ ИЗМЕНИЛИСЬ' }; $p = Tree $dir '^(Uninstall\.exe|update-.*|had-old|kept|placing)$'; $isNew = $p -eq $script:freshAll; $isOld = (Tree $dir) -eq $s.prog; $v = Ver
