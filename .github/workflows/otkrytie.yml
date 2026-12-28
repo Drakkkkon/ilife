@@ -1,0 +1,17 @@
+# Временная диагностика: почему iLife один раз из ста не открылась. Только чтение, ничего не публикует.
+name: Открытие iLife
+on: { push: { branches: ['proverka-3.0.0-otkrytie'] } }
+permissions: { contents: read, actions: read }
+jobs:
+  otkrytie:
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3] } }
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows-kit, path: kit, run-id: '52217228652', github-token: '${{ github.token }}' }
+      - shell: pwsh
+        run: |
+          Copy-Item diag.ps1 kit\Proverka_Dlitelnaya.ps1 -Force; $l = Get-Content kit\SHA256SUMS.txt | Where-Object { $_ -notlike '*Proverka_Dlitelnaya.ps1' }; $l | Set-Content kit\SHA256SUMS.txt
+          powershell -NoProfile -ExecutionPolicy Bypass -File kit\Proverka_Windows11.ps1 -Auto -Long 40; exit $LASTEXITCODE
