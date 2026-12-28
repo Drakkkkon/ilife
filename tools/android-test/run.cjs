@@ -78,6 +78,9 @@ const part = async (n, f) => { say('\n' + n); try { await f(); } catch (e) { bad
     await sleep(1500); start(); await page(); await js("imSave([{id:'pov1',kind:'finance_tx',type:'expense',date:todayKey(),time:'',amountMinor:777,currency:'KZT',category:'Еда',note:'до поворота'}])");
     for (const r of [1, 0, 3, 0]) { ash('settings put system user_rotation ' + r); await sleep(1500); } await page(); A(await js("return extra.filter(x=>x.id==='pov1').length") === 1, 'четыре поворота: запись одна, на месте'); await sleep(2500);
     ash('input keyevent HOME'); await sleep(1500); for (let i = 0; i < 10 && ash('pidof ' + PKG); i++) { ash('am kill ' + PKG); await sleep(1500); } A(!ash('pidof ' + PKG), 'приложение выгружено из памяти'); await whole('после выгрузки', /^3\.0\.0$/); A(await js("return extra.filter(x=>x.id==='pov1').length") === 1, 'последняя запись после выгрузки на месте');
+    // приложение убивают сразу после серии сохранений: браузер откладывает запись localStorage на диск, iLife обязана вернуть всё из журнала
+    for (let i = 0; i < 40; i++) await js("imSave([{id:'ser" + i + "',kind:'finance_tx',type:'expense',date:todayKey(),time:'',amountMinor:1,currency:'KZT',category:'Еда',note:'серия'}])"); await sleep(1000); ash('am force-stop ' + PKG); await sleep(1500); start(); await page(); await sleep(3000);
+    await page(); const ser = await js("return extra.filter(x=>x.note==='серия').length"); A(ser === 40, 'приложение остановлено через секунду после 40 сохранений: все на месте', ser + ' из 40'); await js("imSave([],extra.filter(x=>x.note==='серия').map(x=>x.id))"); await sleep(1500);
   });
   await part('7. Запуск и память', async () => {
     const t = [], full = [], m = [];

@@ -19,17 +19,18 @@ reset() { rm -rf "$P" "$D"; [ -d "$W/keep/P" ] && cp -a "$W/keep/P" "$P"; cp -a 
 good() { is "$1: код" $c 0; is "$1: номер" "$(ver)" 3.0.0; is "$1: файлы 3.0.0" "$(rm -f "$P/мой файл.txt"; tree "$P")" "$fresh"; is "$1: записи" "$(tree "$D/WebView2")" "$data"; is "$1: остатков нет" "$(left)" ''
   if [ $MODE = same ]; then is "$1: копия программы" "$(tree "$D/reinstall/program")" "$before"; is "$1: старая копия цела" "$(tree "$D/previous")" "$prev"; elif [ $MODE != clean ]; then is "$1: прежняя сохранена" "$(cat "$D/previous/version.txt")/$(tree "$D/previous/program")" "2.23.2/$before"; fi; }
 kept() { is "$1: код" $c 4; is "$1: прежняя программа" "$(tree "$P")" "$before"; is "$1: номер" "$(ver)" "$WAS"; is "$1: записи" "$(tree "$D/WebView2")" "$data"; is "$1: старые копии" "$(tree "$D/previous")" "$prev"; }
+# после последнего переименования новая версия уже стоит и подтверждена: отказ повторной установки обязан оставить её целой, а 2.23.2 — в копии
+outcome() { if [ $MODE != same ] && [ $c = 4 ] && [ "$(ver)" = 3.0.0 ]; then is "$1 после завершения: программа 3.0.0" "$(rm -f "$P/мой файл.txt"; tree "$P")" "$fresh"; is "$1 после завершения: записи" "$(tree "$D/WebView2")" "$data"; [ $MODE = clean ] || is "$1 после завершения: прежняя сохранена" "$(cat "$D/previous/version.txt")/$(tree "$D/previous/program")" "2.23.2/$before"; late=$((${late:-0}+1)); else kept "$1, затем отказ"; fi; }
 reset; run "$NEW" /S; c=$?; rm -f "$P/мой файл.txt"; fresh=$(tree "$P"); good 'без обрыва'
 if [ $MODE = double ]; then
   # первый обрыв — в нескольких местах замены, второй — на каждом шаге восстановления
-  for n in ${POINTS:-30 45 60 75}; do m=0; while m=$((m+1)); do reset; run "$QA" /S /QAkill=$n; [ $? = 99 ] || break 2; rm -rf "$W/mid"; run "$QA" /S /QAkill=$m; c=$?; [ $c = 99 ] || break; [ $m -gt ${MAXM:-60} ] && break; steps=$((steps+1)); is "обрыв $n и $m: записи" "$(tree "$D/WebView2")" "$data"; run "$QA" /S /QAlate; c=$?; kept "обрыв $n и $m, затем отказ"; run "$NEW" /S; c=$?; good "обрыв $n и $m, затем установка"; done; done
+  for n in ${POINTS:-30 45 60 75}; do m=0; while m=$((m+1)); do reset; run "$QA" /S /QAkill=$n; [ $? = 99 ] || break 2; rm -rf "$W/mid"; run "$QA" /S /QAkill=$m; c=$?; [ $c = 99 ] || break; [ $m -gt ${MAXM:-60} ] && break; steps=$((steps+1)); is "обрыв $n и $m: записи" "$(tree "$D/WebView2")" "$data"; run "$QA" /S /QAlate; c=$?; outcome "обрыв $n и $m"; run "$NEW" /S; c=$?; good "обрыв $n и $m, затем установка"; done; done
 else
   n=0; while n=$((n+1)); do
     reset; run "$QA" /S /QAkill=$n; c=$?; [ $c = 99 ] || { is 'последний прогон без обрыва: код' $c 0; break; }; steps=$n
     is "обрыв $n: записи" "$(tree "$D/WebView2")" "$data"; run "$NEW" /S; c=$?; good "обрыв $n, затем установка"
     reset; run "$QA" /S /QAkill=$n; run "$QA" /S /QAlate; c=$?
-    # после последнего переименования новая версия уже стоит: отказ повторной установки оставляет её
-    if [ $MODE != same ] && [ $c = 4 ] && [ "$(ver)" = 3.0.0 ]; then is "обрыв $n после завершения: программа 3.0.0" "$(rm -f "$P/мой файл.txt"; tree "$P")" "$fresh"; late=$((${late:-0}+1)); else kept "обрыв $n, затем отказ"; fi
+    outcome "обрыв $n"
   done
 fi
 run wineboot -k; kill $X; rm -rf "$W"; echo "$MODE: шагов с обрывом $steps${late:+, из них после завершения замены $late}. Итого $ok из $((ok+bad))"; [ $bad = 0 ]

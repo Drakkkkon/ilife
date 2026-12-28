@@ -6,10 +6,66 @@
 //    порога, самые старые финансовые операции переезжают в IndexedDB («ilife-store»). В памяти список всегда полный.
 //    Правило: строка уходит из localStorage только после того, как IndexedDB подтвердила её запись.
 // 2) Снимки записей: перед обновлением версии, перед восстановлением и по расписанию. Сжаты, с контрольной суммой.
+// 3) Журнал записи (ILWal). Браузер пишет localStorage на диск не сразу: после нескольких сохранений он ждёт минуту, а большие
+//    списки — до часа. Если за это время пропадёт питание или программу закроют принудительно, записи исчезнут, хотя iLife
+//    сказала «сохранено». Поэтому каждое изменение сразу уходит ещё и в IndexedDB, а при запуске недостающее возвращается.
 // =====================================================================================================
+const ILWal = (function () {
+    const MARK = 'ilife_wal', BACK = 'ilife_wal_back', num = v => Number(v) || 0;
+    const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+    // start — до какой отметки localStorage дошёл до диска в прошлый раз. Браузер пишет все ключи одной порцией, поэтому отметка верна для всех сразу
+    const start = num(get(MARK)); let n = start, dirty = new Set(), busy = null, dbp = null, failed = false, isReady = false, leaving = false;
+    // отдельная база: у «ilife-store» номер версии менять нельзя, иначе её не откроет 2.23.5 после возврата
+    const db = () => dbp || (dbp = new Promise((res, rej) => { const q = indexedDB.open('ilife-wal', 1); q.onupgradeneeded = () => q.result.createObjectStore('keys', { keyPath: 'id' }); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); q.onblocked = () => rej(Error('blocked')); }).catch(e => { dbp = null; throw e; }));
+    const tx = (mode, fn) => db().then(d => new Promise((res, rej) => { const t = d.transaction('keys', mode, mode === 'readwrite' ? { durability: 'strict' } : undefined), q = fn(t.objectStore('keys')); t.oncomplete = () => res(q && q.result); t.onerror = t.onabort = () => rej(t.error || Error('Запись отменена')); }));
+    async function run() {
+        await null;   // несколько сохранений одного действия уходят вместе
+        while (dirty.size) {
+            const ids = [...dirty], at = n; dirty = new Set(); const rows = ids.map(id => ({ id, n: at, v: get('ilife_' + id) }));   // всё, что изменилось, — одной порцией: наполовину она не запишется
+            try { await tx('readwrite', s => { rows.forEach(x => s.put(x)); s.put({ id: '#', n: at }); }); failed = false; }   // «#» — последняя отметка: по ней запуск без обрыва не читает весь журнал
+            catch (e) { ids.forEach(id => dirty.add(id)); if (!failed) console.warn('ilife-wal', e); failed = true; return; }   // повторится при следующем сохранении
+        }
+    }
+    function kick() { if (!busy) busy = run().finally(() => { busy = null; if (dirty.size && !failed) kick(); }); return busy; }
+    // Отметка двигается только после проверки журнала: сдвинутая раньше, она скрыла бы невозвращённые записи
+    function step() { n = Math.max(Date.now(), n + 1, num(get(MARK)) + 1); try { localStorage.setItem(MARK, String(n)); } catch (e) { } kick(); }
+    function note(key) { dirty.add(String(key)); if (isReady) step(); }
+    const flush = async () => { while (isReady && !failed && (busy || dirty.size)) await (busy || kick()); return !failed; };
+
+    // Список на диске новее журнала: после обрыва открывали прежнюю версию iLife. Её правки остаются, из журнала добавляется недостающее
+    const stamp = x => num(x && (x.updatedAt || x.createdAt));
+    function merge(disk, wal, at) {
+        let a, b; try { a = JSON.parse(disk); b = JSON.parse(wal); } catch (e) { return wal; }
+        if (!Array.isArray(a) || !Array.isArray(b) || !a.some(x => stamp(x) > at)) return wal;
+        const have = new Map(a.map((x, i) => [x && String(x.id), i])), add = [];
+        for (const x of b) { if (!x || !x.id) continue; const i = have.get(String(x.id)); if (i === undefined) { if (stamp(x) > start) add.push(x); } else if (stamp(x) > stamp(a[i])) a[i] = x; }
+        return JSON.stringify(add.concat(a));
+    }
+    // Вызывается в начале запуска, до чтения записей. true — недостающее возвращено, страница откроется заново
+    async function recover() {
+        let rows = []; try { const top = await tx('readonly', s => s.get('#')); if (top && num(top.n) > start) rows = (await tx('readonly', s => s.getAll())).filter(r => r.id !== '#'); } catch (e) { console.warn('ilife-wal', e); }
+        const late = rows.filter(r => num(r.n) > start), again = sessionStorage.getItem(BACK);
+        if (late.length && !again) {
+            const put = late.map(r => { const k = 'ilife_' + r.id, old = get(k), v = r.v === null || r.v === undefined ? null : old === null ? r.v : merge(old, r.v, num(r.n)); return { k, old, v }; }).filter(x => x.v !== x.old).sort((a, b) => (a.v || '').length - (a.old || '').length - ((b.v || '').length - (b.old || '').length));   // сначала то, что освобождает место
+            let done = []; const set = (k, v) => v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v);
+            try {
+                for (const x of put) { set(x.k, x.v); done.push(x); }
+                n = Math.max(n, ...late.map(r => num(r.n))); localStorage.setItem(MARK, String(n));
+                if (put.length) { leaving = true; sessionStorage.setItem(BACK, String(put.length)); location.reload(); return true; }
+            } catch (e) {
+                done.reverse().forEach(x => { try { set(x.k, x.old); } catch (e2) { } }); console.error('ilife-wal', e);
+                setTimeout(() => toast('После обрыва не удалось вернуть последние записи: не хватает места. Освободите его и перезапустите iLife, ничего не удаляя', { ms: 12000 }), 2500);
+                return false;   // журнал и отметку не трогаем: они понадобятся при следующем запуске
+            }
+        }
+        if (again) { sessionStorage.removeItem(BACK); if (late.length) console.error('ilife-wal: возвращённое не сохранилось'); else setTimeout(() => toast('iLife закрылась неожиданно. Последние записи возвращены', { ms: 7000 }), 2500); }
+        isReady = true; if (dirty.size) step(); return false;
+    }
+    return { note, flush, recover, leaving: () => leaving, info: () => ({ ready: isReady, n, start, dirty: dirty.size, failed }) };
+})();
 const ILStore = (function () {
     const LIMIT = 1500000;                 // символов JSON, которые остаются в localStorage
-    const rawGet = LS.get, rawSet = LS.set;
+    const rawGet = LS.get, rawSet = LS.set, rawDel = LS.del;
     let dbp = null, chain = Promise.resolve(), hydrated = false, gen = 0, last = null, failed = false;
     const known = new Map();               // id → отпечаток строки, подтверждённой в IndexedDB
     let dels = new Set();                  // удалённые, но ещё не убранные из IndexedDB
@@ -29,7 +85,7 @@ const ILStore = (function () {
     }
     function tx(store, mode, fn) {
         return open().then(db => new Promise((res, rej) => {
-            const t = db.transaction(store, mode); let r;
+            const t = db.transaction(store, mode, mode === 'readwrite' ? { durability: 'strict' } : undefined); let r;   // «strict» — запись дошла до диска, а не до памяти Windows
             try { r = fn(t.objectStore(store)); } catch (e) { t.abort(); rej(e); return; }
             t.oncomplete = () => res(r && 'result' in r ? r.result : undefined);
             t.onerror = t.onabort = () => rej(t.error || Error('Запись отменена'));
@@ -48,9 +104,9 @@ const ILStore = (function () {
         }
         return { json, cold, same };
     }
-    function writeMark() { const m = { n: known.size, del: [...dels] }; if (m.n || m.del.length) rawSet.call(LS, 'extra_cold', m); else LS.del('extra_cold'); }
+    function writeMark() { const m = { n: known.size, del: [...dels] }; if (m.n || m.del.length) { rawSet.call(LS, 'extra_cold', m); ILWal.note('extra_cold'); } else LS.del('extra_cold'); }
     function setExtra(list, memo, touched) {
-        if (!Array.isArray(list)) return rawSet.call(LS, 'extra', list);
+        if (!Array.isArray(list)) { const done = rawSet.call(LS, 'extra', list); ILWal.note('extra'); return done; }
         last = list; const my = ++gen, { json, cold, same } = split(list, memo, touched || new Set()), hashes = new Array(list.length), coldSet = new Set(cold), put = [], hot = [], alive = new Set();
         for (let i = 0; i < list.length; i++) {
             if (!list[i]) continue;
@@ -64,10 +120,11 @@ const ILStore = (function () {
         const ids = gone.length ? new Set(list.map(x => x && String(x.id))) : null;
         gone.forEach(id => { if (!ids.has(id)) dels.add(id); });
         let ok = true;
-        try { localStorage.setItem('ilife_extra', '[' + hot.join(',') + ']'); } catch (e) { ok = false; }
+        try { localStorage.setItem('ilife_extra', '[' + hot.join(',') + ']'); ILWal.note('extra'); } catch (e) { ok = false; }
         if (dels.size) writeMark();
         if (put.length || gone.length) {
-            chain = chain.then(() => tx('rows', 'readwrite', s => { put.forEach(p => s.put(p[2])); gone.forEach(id => s.delete(id)); })).then(() => {
+            // строка удаляется из «rows», только когда список, в который она вернулась, уже на диске
+            chain = chain.then(() => gone.length ? ILWal.flush() : 0).then(() => tx('rows', 'readwrite', s => { put.forEach(p => s.put(p[2])); gone.forEach(id => s.delete(id)); })).then(() => {
                 put.forEach(p => known.set(p[0], p[1])); gone.forEach(id => { known.delete(id); dels.delete(id); });
                 writeMark(); failed = false;
                 if (put.length && my === gen) setExtra(last);   // теперь подтверждённое можно убрать из localStorage
@@ -76,7 +133,9 @@ const ILStore = (function () {
         if (!ok && !put.length) toast('Не хватило места в памяти браузера — сохранить не удалось');
         return ok || put.length > 0;
     }
-    LS.set = function (key, val, memo, touched) { return key === 'extra' ? setExtra(val, memo, touched) : rawSet.call(LS, key, val); };
+    // записи возвращены, страница вот-вот откроется заново: в памяти ещё старые списки, и сохранять их нельзя
+    LS.set = function (key, val, memo, touched) { if (ILWal.leaving()) return true; if (key === 'extra') return setExtra(val, memo, touched); const done = rawSet.call(LS, key, val); if (done) ILWal.note(key); return done; };
+    LS.del = function (key) { if (ILWal.leaving()) return; rawDel.call(LS, key); ILWal.note(key); };
 
     // Вызывается один раз в начале запуска, до синхронизации
     async function hydrate(list) {
@@ -108,7 +167,7 @@ const ILStore = (function () {
         const want = list.filter(x => x && x.id);
         return want.every(x => have.get(String(x.id)) === JSON.stringify(x)) && new Set(want.map(x => String(x.id))).size === have.size;
     }
-    const flush = async () => { let c; do { c = chain; await c; } while (c !== chain); };
+    const flush = async () => { let c; do { c = chain; await c; } while (c !== chain); await ILWal.flush(); };
     return { hydrate, flush, verify, tx, split, info: () => ({ cold: known.size, failed, limit: LIMIT }) };
 })();
 

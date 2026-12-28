@@ -195,7 +195,7 @@ jobs:
             dannye) DATA=notes,0,10,100,1000,10000,100000 JSONF=otchet/dannye.json $R ;;
             bolshoy) DATA=250000 JSONF=otchet/dannye_250000.json $R ;;
             dlitelno) SOAK=60 JSONF=otchet/dlitelno.json $R ;;
-            interfeys) while read -r t a; do echo "== $t"; node tools/ui-test/$t.cjs $a || echo "СБОЙ набор $t"; done <<< "$(printf '%s\n' ui release3 plan5 bridge look safety export save print 'oldbackup ../v2235' perf 'measure ../v2235 .' 'idle .')" ;;
+            interfeys) while read -r t a; do echo "== $t"; node tools/ui-test/$t.cjs $a || echo "СБОЙ набор $t"; done <<< "$(printf '%s\n' ui 'obryv ../v2235' release3 plan5 bridge look safety export save print 'oldbackup ../v2235' perf 'measure ../v2235 .' 'idle .')" ;;
             stranicy) node tools/ui-test/tabs.cjs; node tools/ui-test/audit.cjs; node tools/ui-test/masshtab.cjs ;;
           esac 2>&1 | tee otchet/$T.txt; ! grep -Eq "СБОЙ|^НЕТ |НЕ СОШЛОСЬ|Не прошло" otchet/$T.txt
       - uses: actions/upload-artifact@v4

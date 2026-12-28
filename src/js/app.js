@@ -130,6 +130,7 @@ function initNav() {
 async function bootstrap() {
     hydrateIcons();
     // 3.0: сначала собрать полный список записей и сделать снимок перед обновлением, потом всё остальное (в том числе синхронизация)
+    if (await ILWal.recover()) return;   // после обрыва недостающее возвращено, страница открывается заново
     extra = await ILStore.hydrate(extra);
     try { await ILBackup.recover(); } catch (e) { console.error('Прерванное восстановление', e); setTimeout(() => toast('Прошлое восстановление прервалось. Откройте «Настройки → Данные» и верните снимок «перед восстановлением»', { ms: 12000 }), 2500); }
     try { await ILBackup.onStart(); } catch (e) { console.error('Снимок не сделан', e); setTimeout(() => toast('Не удалось сделать снимок данных. Сохраните копию в «Настройках»', { ms: 9000 }), 2500); }

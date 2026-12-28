@@ -181,7 +181,7 @@ const BlobDB = (function () {
     function warn() { if (!warned) { warned = true; toast('Память браузера для вложений недоступна — они не сохранятся после перезагрузки'); } }
     function tx(db, mode, fn) {
         return new Promise((resolve, reject) => {
-            const t = db.transaction('blobs', mode); let res;
+            const t = db.transaction('blobs', mode, mode === 'readwrite' ? { durability: 'strict' } : undefined); let res;   // фото и файлы — сразу на диск
             try { res = fn(t.objectStore('blobs')); } catch (e) { reject(e); return; }
             t.oncomplete = () => resolve(res && 'result' in res ? res.result : undefined);
             t.onerror = () => reject(t.error);
