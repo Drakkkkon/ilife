@@ -2,9 +2,10 @@
 //   node --env-file=.env rollback-prepare.mjs
 // Прежний мост не знает новых операций, раздела документов врача и сроков доступа: с ними он отвечает ошибкой даже на отзыв доступа.
 import fs from 'node:fs';import {fileURLToPath} from 'node:url';import {Store} from './store.mjs';
-const SECTIONS=['diary','mood','meds','tasks','shopping','movies','ideas','habits','people','work','scripts','dnd','dnd_plot','finance'],NEW=['finance_update','finance_delete','day_card_set'],HEALTH=['meds','mood','diary'];
+// перечислено то, что прежний мост умеет: любая операция, добавленная позже, убирается из очереди сама
+const SECTIONS=['diary','mood','meds','tasks','shopping','movies','ideas','habits','people','work','scripts','dnd','dnd_plot','finance'],KNOWN=['diary_append','finance_add','mood_add','medication_taken','prescription_note','doctor_order','task_add','task_done','shopping_add','movie_add','movie_update','idea_add','habit_add','habit_mark','person_add','work_log','script_add','dnd_add','dnd_plot_patch'],HEALTH=['meds','mood','diary'];
 export function prepare(store){const n={queue:0};store.update(s=>{
- for(const [id,q] of Object.entries(s.queue)){if(NEW.includes(q.kind)){delete s.queue[id];n.queue++;}else if(['prescription_note','doctor_order'].includes(q.kind)&&q.data){q.status='rejected';delete q.data;delete q.claim;}}
+ for(const [id,q] of Object.entries(s.queue)){if(!KNOWN.includes(q.kind)){delete s.queue[id];n.queue++;}else if(['prescription_note','doctor_order'].includes(q.kind)&&q.data){q.status='rejected';delete q.data;delete q.claim;}}
  // личные разделы закрываются: прежний мост не отделяет документы врача и не соблюдает срок. Владелец откроет их заново сам
  const g={};for(const k of SECTIONS){const x=s.grants[k]||{};g[k]=HEALTH.includes(k)?{read:false,write:false,auto:false}:{read:x.read===true,write:x.write===true,auto:x.auto===true&&k!=='finance'&&k!=='dnd_plot'};}
  s.grants=g;for(const k of Object.keys(s.projection))if(!SECTIONS.includes(k)&&k!=='idea_projects'||HEALTH.includes(k))delete s.projection[k];

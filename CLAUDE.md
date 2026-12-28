@@ -79,3 +79,12 @@
 - Документы выпуска — `docs/release/`. Android после 3.0.0: возврат 30010, следующая версия 30100.
 - Мост ChatGPT, plan5 (проекты, подписки, изменение дел и идей): контракт и предпросмотр — `src/js/bridge-schema.js` (`plan5Kinds`, `needs`, `preview`), запись — `bridge-adapter.js`, сервер — `server/index.mjs`, тесты — `server/test/plan5.test.mjs`, `tools/ui-test/plan5.cjs`. Новые операции всегда ждут владельца.
 - Установщик: суммы SHA-256 — `windows-lite/sums.nsh` (Windows CNG через модуль System из NSIS). Список NewItems и шаги с `Tick` проверяются `tools/shell-test/kill.sh`.
+
+## 3.0.0, кандидат 4 (28 декабря 2026)
+- Номер кандидата — `candidate` в `package.json`, устаревшие установщики — `superseded`. Манифест и утверждение: `tools/candidate.cjs`; без суммы, введённой владельцем, `draft-release.sh` черновик не создаёт.
+- Установщик: состояние — `windows-lite/journal.nsh` (`<данные>\update-state`), пишется до каждого необратимого шага. Возврат удачен только по SHA-256, наличие папки ничего не доказывает. Код 3 — проверенной копии не было, 4 — прежняя сверена, 5 — подтвердить нельзя, 1 — уже идёт другая установка.
+- `sums.nsh`: `PathKind` отличает «нет» от «не вижу»; обход папок — прямыми вызовами Windows; перед `RMDir /r` всегда `Wipe`/`DropLinks`.
+- Аварии: `tools/shell-test/avarii.cjs` (сверяет код с тем, что на диске), стенд Hub: `tools/hub-test/stand.cjs`, час работы: `Proverka_Windows11.ps1 -Long 60`, `SOAK=60 tools/sync-test/run.cjs`, наборы данных: `DATA=…`.
+- Мост: новая операция = `fields`, `preview`, `apply`, строка в `tools/most-matrica.cjs` и случай в `server/test/preview.test.mjs`. Адаптер ничего не обрезает: пределы — `limits` в `bridge-schema.js`. Проекты для ChatGPT — `bridge_projects`.
+- `financeCommit` передаёт в `LS.set('extra', …)` память первой записи; изменённые `gStamp` записи — в `gTouched`. Проверка — `tools/ui-test/save.cjs`. Между двумя записями ничего не менять.
+- Ветка `proverka-3.0.0` — разрешённая проверочная: её workflow только читает и ничего не публикует.
