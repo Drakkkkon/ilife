@@ -87,4 +87,5 @@
 - Аварии: `tools/shell-test/avarii.cjs` (сверяет код с тем, что на диске), стенд Hub: `tools/hub-test/stand.cjs`, час работы: `Proverka_Windows11.ps1 -Long 60`, `SOAK=60 tools/sync-test/run.cjs`, наборы данных: `DATA=…`.
 - Мост: новая операция = `fields`, `preview`, `apply`, строка в `tools/most-matrica.cjs` и случай в `server/test/preview.test.mjs`. Адаптер ничего не обрезает: пределы — `limits` в `bridge-schema.js`. Проекты для ChatGPT — `bridge_projects`.
 - `financeCommit` передаёт в `LS.set('extra', …)` память первой записи; изменённые `gStamp` записи — в `gTouched`. Проверка — `tools/ui-test/save.cjs`. Между двумя записями ничего не менять.
+- `ILWal` в `store.js` (база `ilife-wal`): браузер пишет localStorage на диск с задержкой до часа, поэтому каждое `LS.set`/`LS.del` сразу дублируется в IndexedDB, а `bootstrap` сначала вызывает `ILWal.recover()`. Писать записи мимо `LS` нельзя. Проверка — `tools/ui-test/obryv.cjs` (процессы убиваются сигналом 9).
 - Ветка `proverka-3.0.0` — разрешённая проверочная: её workflow только читает и ничего не публикует.
