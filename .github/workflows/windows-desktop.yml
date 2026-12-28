@@ -11,6 +11,14 @@ on:
         description: 'Создать черновик выпуска (опубликует его владелец)'
         type: boolean
         default: false
+      candidate_run:
+        description: 'Номер запуска «Проверка 3.0.0», в котором собран проверенный кандидат'
+        type: string
+        default: ''
+      approved_sha256:
+        description: 'SHA-256 установщика, который владелец проверил и утверждает'
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -82,16 +90,18 @@ jobs:
             windows-lite/dist/notes.md
           if-no-files-found: error
           retention-days: 7
+  # Черновик собирается из тех же файлов, которые проверены: новая сборка дала бы другую сумму
   draft:
     if: github.event_name == 'workflow_dispatch' && inputs.draft && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: 'iLife-Windows-${{ needs.build.outputs.version }}', path: release }
+        with: { name: kandidat, path: release, run-id: '${{ inputs.candidate_run }}', github-token: '${{ github.token }}' }
       - name: Проверка сценария черновика на поддельном GitHub
         run: bash tools/release-test/draft.sh
       # Повторный запуск не трогает готовый черновик и выпуск: скрипт ничего не удаляет
@@ -100,4 +110,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           V: ${{ needs.build.outputs.version }}
+          APPROVED_SHA256: ${{ inputs.approved_sha256 }}
         run: bash tools/draft-release.sh "$V" release

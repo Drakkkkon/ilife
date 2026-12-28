@@ -1,6 +1,24 @@
 {
   "name": "ilife",
   "version": "3.0.0",
+  "candidate": 4,
+  "superseded": [
+    {
+      "candidate": 1,
+      "size": 8590942,
+      "sha256_starts": "a4cecb00"
+    },
+    {
+      "candidate": 2,
+      "size": 8595719,
+      "sha256": "04c5eba3bb20382fdd9189a3d91782a0a2bb88aca873f3b0684e8e65563c1a34"
+    },
+    {
+      "candidate": 3,
+      "size": 8611502,
+      "sha256": "1ff9a97984b0cf5b0248361251ec929cbbed23c676a4f9a030e1f62780fe73a3"
+    }
+  ],
   "private": true,
   "description": "iLife — личное некоммерческое приложение. Сборка: сжатие файлов из src/ в корень сайта.",
   "scripts": {

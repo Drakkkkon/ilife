@@ -1294,10 +1294,11 @@ Section "${APPNAME}" SecMain
   ; ---------- 7. уборка и ярлыки: сбой здесь на работу iLife не влияет ----------
   Call CleanDir
   Call SlotClean
-  ${If} $Broken == 1
-    StrCpy $Slot "${DATA}\previous"
-    Call SlotClean
-  ${EndIf}
+  ; прошлая починка могла прерваться с другой папкой копий: остатки убираются в обеих, готовые копии остаются
+  StrCpy $Slot "${DATA}\previous"
+  Call SlotClean
+  StrCpy $Slot "${DATA}\reinstall"
+  Call SlotClean
   ${IfNot} ${FileExists} "$INSTDIR\update-old"
     Call JournalDrop
   ${EndIf}

@@ -1,0 +1,26 @@
+'use strict';
+// =====================================================================================================
+// Кандидат на выпуск: несколько сборок имеют один номер 3.0.0, поэтому у каждой есть номер кандидата, коммит и суммы файлов.
+//   node tools/candidate.cjs make <папка комплекта> <setup.exe> <unsigned.apk>   — CANDIDATE_MANIFEST.json и SHA256SUMS.txt для всей папки
+//   node tools/candidate.cjs check <папка комплекта>                            — все файлы на месте и совпадают
+//   node tools/candidate.cjs approve <CANDIDATE_MANIFEST.json> <setup.exe> <сумма, которую ввёл владелец> — можно ли делать черновик
+// Манифест не доказывает, кто выпустил файл: он лежит рядом с файлом. Доверие даёт подпись каталога Hub, а решение — владелец.
+// =====================================================================================================
+const fs = require('fs'), path = require('path'), crypto = require('crypto'), root = path.resolve(__dirname, '..'), die = t => { console.error('СТОП: ' + t); process.exit(1); };
+const sha = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'), size = f => fs.statSync(f).size, pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+const walk = (d, at = '') => fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name), at + e.name + '/') : [at + e.name]);
+const [cmd, a, b, c] = process.argv.slice(2), NAME = 'CANDIDATE_MANIFEST.json';
+if (cmd === 'make') {
+    const commit = process.env.CANDIDATE_COMMIT, run = process.env.CANDIDATE_BUILD || ''; if (!/^[0-9a-f]{40}$/.test(commit || '')) die('нужен CANDIDATE_COMMIT — полный номер коммита'); if (!Number.isInteger(pkg.candidate)) die('в package.json нет номера candidate');
+    const rel = f => path.relative(a, f).split(path.sep).join('/'), files = walk(a).filter(f => ![NAME, 'SHA256SUMS.txt'].includes(f)), group = p => Object.fromEntries(files.filter(f => p.test(f)).map(f => [f, { size: size(path.join(a, f)), sha256: sha(path.join(a, f)) }]));
+    const signed = false;   // подпись ставит владелец своим ключом, комплект её не содержит
+    const m = { application: 'ilife', version: pkg.version, candidate: String(pkg.candidate), build: run, commit, created_at: new Date().toISOString(), release_status: 'candidate', windows: { file: rel(b), size: size(b), sha256: sha(b) }, android: { file: rel(c), size: size(c), sha256: sha(c), signed }, sources: group(/^(06_Source|07_ChatGPT_Bridge)\/[^/]+\.(zip|bundle|patch|diff)$/), kits: group(/^(01_|02_|03_|04_|05_|11_)[^/]*\/[^/]+\.(zip|exe|apk)$/), reports: group(/^(OTCHET|README)[^/]*\.md$|^(08_|09_|12_).*\.(md|json|txt)$/), superseded: pkg.superseded || [], approval: { required: true, how: 'Владелец вводит SHA-256 установщика при запуске черновика выпуска. Без неё, с другой суммой или со старым файлом черновик не создаётся.' }, trust: 'Манифест не доказывает издателя. Для публикации нужна существующая независимая подпись утверждённого каталога Hub.' };
+    fs.writeFileSync(path.join(a, NAME), JSON.stringify(m, null, 2) + '\n'); fs.writeFileSync(path.join(a, 'SHA256SUMS.txt'), walk(a).filter(f => f !== 'SHA256SUMS.txt').map(f => sha(path.join(a, f)) + '  ' + f).join('\n') + '\n'); console.log('Кандидат ' + m.candidate + ', файлов ' + (files.length + 1));
+} else if (cmd === 'check') {
+    const m = JSON.parse(fs.readFileSync(path.join(a, NAME), 'utf8')), bad = [], listed = new Map(fs.readFileSync(path.join(a, 'SHA256SUMS.txt'), 'utf8').trim().split('\n').map(l => [l.slice(66), l.slice(0, 64)])); for (const [f, s] of listed) if (!fs.existsSync(path.join(a, f)) || sha(path.join(a, f)) !== s) bad.push(f); for (const f of walk(a)) if (f !== 'SHA256SUMS.txt' && !listed.has(f)) bad.push('нет в списке: ' + f);
+    for (const x of [m.windows, m.android, ...['sources', 'kits', 'reports'].flatMap(k => Object.entries(m[k]).map(([file, v]) => ({ file, ...v })))]) if (!fs.existsSync(path.join(a, x.file)) || size(path.join(a, x.file)) !== x.size || sha(path.join(a, x.file)) !== x.sha256) bad.push('манифест: ' + x.file); if (bad.length) die('не совпало: ' + bad.join(', ')); console.log('Совпало файлов: ' + listed.size);
+} else if (cmd === 'approve') {
+    let m; try { m = JSON.parse(fs.readFileSync(a, 'utf8')); } catch { die('нет CANDIDATE_MANIFEST.json: неизвестно, какой это кандидат'); }
+    const s = sha(b), typed = (c || '').trim().toLowerCase(); if (!/^[0-9a-f]{64}$/.test(typed)) die('владелец не утвердил кандидата: нужна SHA-256 установщика'); if (m.release_status !== 'candidate' || m.application !== 'ilife') die('это не манифест кандидата iLife'); if (m.version !== pkg.version || m.candidate !== String(pkg.candidate)) die('манифест кандидата ' + m.candidate + ' (' + m.version + '), а в исходниках кандидат ' + pkg.candidate + ' (' + pkg.version + ')');
+    if ((pkg.superseded || []).some(x => x.sha256 === s || x.sha256_starts && s.startsWith(x.sha256_starts) && x.size === size(b))) die('этот установщик устарел и выпускать его нельзя'); if (m.windows.sha256 !== s || m.windows.size !== size(b)) die('установщик не тот, что в манифесте кандидата'); if (typed !== s) die('утверждён другой файл: ' + typed); console.log('Кандидат ' + m.candidate + ' утверждён владельцем: ' + s);
+} else die('команды: make, check, approve');

@@ -76,7 +76,14 @@ function tdAll() {
     const set = on => { list.forEach(([id, tm]) => { const t = wkById(id); if (t) wkSetDone(t, today, tm, on); }); saveDayPlan(); renderToday(); };
     set(true); toast('Отмечено дел: ' + list.length, { action: 'Отменить', ms: 9000, onAction: () => set(false) });
 }
-function renderToday() {
+// Страница перерисовывается и сама: пришла запись из облака, сменился день. Поле, в котором в это время печатают, не должно терять фокус и курсор.
+function keepFocus(host) {
+    const a = document.activeElement; if (!host || !a || !a.id || !host.contains(a)) return () => { };
+    const id = a.id, from = a.selectionStart, to = a.selectionEnd;
+    return () => { const e = document.getElementById(id); if (!e || e === document.activeElement) return; e.focus({ preventScroll: true }); try { if (from != null) e.setSelectionRange(from, to); } catch (x) { } };
+}
+function renderToday() { const back = keepFocus($('#td-body')); renderTodayBody(); back(); }
+function renderTodayBody() {
     const host = $('#td-body'); if (!host) return;
     const today = todayKey();
     $('#td-date').textContent = capitalizeFirst(medDayFull(today));

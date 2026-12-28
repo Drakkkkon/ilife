@@ -30,7 +30,9 @@ else if (cmd === 'check') {
 } else if (cmd === 'stage') {
     if (!arg) die('укажите папку программы'); const to = path.join(path.resolve(arg), 'site', 'ilife'); fs.rmSync(path.join(path.resolve(arg), 'site'), { recursive: true, force: true }); fs.mkdirSync(to, { recursive: true });
     for (const f of ['index.html', 'manifest.webmanifest', 'favicon.ico', 'sw.js', 'js', 'css', 'images', 'comics', 'assets']) { if (!fs.existsSync(path.join(root, f))) die('нет ' + f); fs.cpSync(path.join(root, f), path.join(to, f), { recursive: true }); }
-    if (!fs.existsSync(path.join(to, 'js', 'config.js'))) die('нет js/config.js: без него не работают вход Google и Диск'); fs.writeFileSync(path.join(to, '..', 'version.txt'), version + '\n'); console.log('Файлы iLife ' + version + ' → ' + to);
+    if (!fs.existsSync(path.join(to, 'js', 'config.js'))) die('нет js/config.js: без него не работают вход Google и Диск'); fs.writeFileSync(path.join(to, '..', 'version.txt'), version + '\n');
+    // номер один у всех кандидатов 3.0.0: по этому файлу видно, какая сборка стоит
+    fs.writeFileSync(path.join(to, '..', 'build.json'), JSON.stringify({ version, candidate: JSON.parse(read('package.json')).candidate, commit: process.env.GITHUB_SHA || '' }) + '\n'); console.log('Файлы iLife ' + version + ' → ' + to);
 } else if (cmd === 'manifest') {
     if (!arg || !fs.existsSync(arg)) die('нет установщика'); if (path.basename(arg) !== setupName) die('имя файла должно быть ' + setupName); const buf = fs.readFileSync(arg), out = path.resolve(dir || path.dirname(arg)); if (buf.length < 1e6 || buf.length > 2e8) die('подозрительный размер установщика: ' + buf.length); if (buf.toString('latin1', 0, 2) !== 'MZ') die('это не программа Windows');
     const m = { version, url: setupUrl, sha256: crypto.createHash('sha256').update(buf).digest('hex'), size: buf.length, notes: short(notes()) }; if (!m.notes) die('в CHANGELOG.md нет описания версии ' + version);

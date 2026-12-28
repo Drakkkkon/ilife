@@ -93,6 +93,7 @@
         if (map[code]) return map[code];
         if (e && e.mma) return e.message;
         if (/permission/i.test(String(e && e.message))) return 'Нет доступа к данным аккаунта. Выйдите и войдите снова.';
+        if (/string greater than 10485760/.test((e && e.message) || '')) return 'Записей больше, чем принимает аккаунт (10 МБ). На этом устройстве всё сохранено. Пользуйтесь Google Диском и полной копией';
         return 'Ошибка: ' + ((e && e.message) || e);
     }
 
