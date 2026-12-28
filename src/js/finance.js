@@ -62,8 +62,8 @@ function financeMoney(n){return FIN_FMT.format(n/100)+' ₸';}
 function financeCommit(next) {
     // Две записи подряд нужны: первая проверяет, что место есть, вторая сохраняет время правки, которое ставит gStamp.
     // Между ними выполняется только gStamp, и он сам сообщает, какие записи изменил (gTouched); остальное берётся из первой записи.
-    const memo={};if(!ILStore.set(next,memo))return false;
-    extra=next;gTouched.clear();cloudLocalChanged();ILStore.set(extra,memo,gTouched);gTouched.clear();
+    const memo={};if(!LS.set('extra',next,memo))return false;
+    extra=next;gTouched.clear();cloudLocalChanged();LS.set('extra',extra,memo,gTouched);gTouched.clear();
     renderFinance();if(typeof dsRefreshOpen==='function')dsRefreshOpen();return true;
 }
 function financeCurrent(){return ILFinance.rows(extra);}

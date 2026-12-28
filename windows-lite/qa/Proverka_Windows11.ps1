@@ -3,7 +3,7 @@
 # ставятся туда, а не к вам: у другой учётной записи свои папки, свой реестр и свой профиль WebView2.
 # Ваша iLife не запускается и не меняется: до и после сравниваются суммы её файлов и записей. Содержимое записей не читается и в отчёт не попадает.
 #   Stage: '' — вы (запуск и сравнение) → 'Admin' — создать учётную запись и диск 48 МБ → 'Test' — сами проверки → убрать всё созданное.
-param([string]$Stage = '', [string]$Work = '', [string]$Small = '', [string]$Out = '', [switch]$Auto, [int]$KillStep = 6, [int]$Runs = 5)
+param([string]$Stage = '', [string]$Work = '', [string]$Small = '', [string]$Out = '', [switch]$Auto, [int]$KillStep = 6, [int]$Runs = 5, [int]$Long = 0)
 . (Join-Path $PSScriptRoot 'Obshchee.ps1')
 $me = $MyInvocation.MyCommand.Path; $here = $PSScriptRoot; $user = 'ilife_proverka'; $root = Join-Path $env:SystemDrive 'iLife_proverka'
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\kz.drakkkkon.ilifelite'
@@ -22,7 +22,7 @@ if ($Stage -eq '') {
   while (Get-Process iLifeLite -ErrorAction SilentlyContinue) { if ($Auto) { Finish 'СТОП: iLife открыта.' }; Read-Host 'Закройте свою iLife: значок в трее → «Выйти». Затем нажмите Enter' | Out-Null }
   $before = Owner; Say "Ваша iLife: $($before.version). Её файлы и записи не меняются, запомнены только суммы."
   if (-not $Auto) { Write-Host "`nДальше Windows спросит разрешение администратора: нужно создать временную учётную запись «$user».`nПроверка займёт 15–30 минут. Окна iLife будут открываться и закрываться сами, не трогайте их.`n" }
-  $a = "-NoProfile -ExecutionPolicy Bypass -File `"$me`" -Stage Admin -Out `"$out`" -KillStep $KillStep -Runs $Runs$(if ($Auto) { ' -Auto' })"
+  $a = "-NoProfile -ExecutionPolicy Bypass -File `"$me`" -Stage Admin -Out `"$out`" -KillStep $KillStep -Runs $Runs -Long $Long$(if ($Auto) { ' -Auto' })"
   try { if ($Auto) { Start-Process powershell -ArgumentList $a -Wait -NoNewWindow } else { Start-Process powershell -ArgumentList $a -Wait -Verb RunAs } } catch { Finish "Проверка не начата: $($_.Exception.Message)" }
   Say ''; Say 'Ваша iLife после проверки'; $after = Owner
   foreach ($k in $before.Keys) { Check "не изменилось: $(@{ version = 'версия'; program = 'файлы программы'; records = 'записи'; copies = 'прежние копии' }[$k])" ($before[$k] -eq $after[$k]) }
@@ -44,7 +44,8 @@ if ($Stage -eq 'Admin') {
     if (Test-Path "${drive}:\") { icacls "${drive}:\" /grant "${user}:(OI)(CI)F" | Out-Null } else { $drive = ''; Say '      маленький диск создать не удалось: проверка нехватки места будет пропущена' }
     $log = Join-Path $root 'out\test.txt'; $cred = New-Object Management.Automation.PSCredential("$env:COMPUTERNAME\$user", $sec)
     $a = "-NoProfile -ExecutionPolicy Bypass -File `"$root\Proverka_Windows11.ps1`" -Stage Test -Work `"$root`" -Small `"$drive`" -Out `"$log`" -KillStep $KillStep -Runs $Runs"
-    $p = Start-Process powershell -ArgumentList $a -Credential $cred -LoadUserProfile -WorkingDirectory $root -PassThru; $h = $p.Handle; if (-not $p.WaitForExit(75 * 60000)) { Say 'СБОЙ  проверка не уложилась в 75 минут' }; $code = $p.ExitCode
+    if ($Long) { $a = "-NoProfile -ExecutionPolicy Bypass -File `"$root\Proverka_Dlitelnaya.ps1`" -Auto -Minutes $Long -Out `"$log`"" }
+    $p = Start-Process powershell -ArgumentList $a -Credential $cred -LoadUserProfile -WorkingDirectory $root -PassThru; $h = $p.Handle; if (-not $p.WaitForExit((130 + $Long) * 60000)) { Say 'СБОЙ  проверка не уложилась в отведённое время' }; $code = $p.ExitCode
     if (Test-Path $log) { [IO.File]::AppendAllText($Out, [IO.File]::ReadAllText($log, [Text.Encoding]::UTF8), [Text.Encoding]::UTF8); if ($code) { Say "СБОЙ  проверка в отдельной учётной записи прервана, код $code" } } else { Say "СБОЙ  проверка в отдельной учётной записи не запустилась (код $($p.ExitCode))" }
     Copy-Item (Join-Path $root 'out\*') (Split-Path $Out) -Exclude 'test.txt' -ErrorAction SilentlyContinue
   } catch { Say "СБОЙ  подготовка: $($_.Exception.Message)" }

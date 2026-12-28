@@ -1,9 +1,9 @@
 ﻿# Длительная работа iLife 3.0.0 на настоящей Windows: записи, поиск, копии, обрывы связи, сворачивание, перезапуски. Записи вымышленные.
-# Ставит iLife в профиль того, кто запустил. На своём компьютере НЕ запускать: только на отдельной виртуальной машине (ключ -Auto).
-param([switch]$Auto, [int]$Minutes = 60, [int]$Every = 5)
-. (Join-Path $PSScriptRoot 'Obshchee.ps1'); $script:ReportFile = Join-Path $PSScriptRoot 'Otchet_Dlitelno.txt'
+# Сама по себе не запускается: Proverka_Windows11.ps1 -Long 60 создаёт временную учётную запись и работает в ней, ваша iLife не затрагивается.
+param([switch]$Auto, [int]$Minutes = 60, [int]$Every = 5, [string]$Out = '')
+. (Join-Path $PSScriptRoot 'Obshchee.ps1'); $script:ReportFile = $Out; $env:TEMP = $env:TMP = (New-Item (Join-Path $env:LOCALAPPDATA 'Temp') -ItemType Directory -Force).FullName
 $dir = Join-Path $env:LOCALAPPDATA 'Programs\iLife Lite'; $data = Join-Path $env:LOCALAPPDATA 'iLife Lite'; $exe = Join-Path $dir 'iLifeLite.exe'
-if (-not $Auto -or (Test-Path $dir) -or (Test-Path $data)) { Say 'СТОП: запускается только на отдельной машине, где iLife ещё не стоит.'; exit 2 }
+if (-not $Auto -or -not $Out -or (Test-Path $dir) -or (Test-Path $data)) { Say 'СТОП: запускается только на отдельной машине, где iLife ещё не стоит.'; exit 2 }
 Add-Type -Namespace Win -Name Show -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);'
 function Win([int]$n) { $m = Get-Process iLifeLite -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; if ($m) { [void][Win.Show]::ShowWindow($m.MainWindowHandle, $n) } }
 Check 'установка, код 0' ((Setup (Join-Path $PSScriptRoot 'iLife_Desktop_Setup_v3.0.0.exe') '/S') -eq 0)
@@ -37,5 +37,5 @@ while (((Get-Date) - $t0).TotalMinutes -lt $Minutes) {
 Row; PageClose $p; AppStop $exe; $a = $rows[1]; $z = $rows[-1]
 Check "$Minutes минут, действий ${acts}: потерь, дублей и неверных записей нет" (-not $bad) "ошибок $errs"
 Check 'память не растёт без предела: в конце не больше чем в 1,5 раза от первых пяти минут' ($z.ramMB -le 1.5 * $a.ramMB + 40) "$($a.ramMB) → $($z.ramMB) МБ, дескрипторов $($a.handles) → $($z.handles)"
-ConvertTo-Json ([ordered]@{ os = (Get-CimInstance Win32_OperatingSystem).Caption; minutes = $z.minute; ok = -not $script:Bad; rows = $rows }) -Depth 5 | Set-Content (Join-Path $PSScriptRoot 'Otchet_Dlitelno.json') -Encoding UTF8
-Say "Итого: прошло $script:Good, не прошло $script:Bad"; exit $(if ($script:Bad) { 1 } else { 0 })
+ConvertTo-Json ([ordered]@{ os = (Get-CimInstance Win32_OperatingSystem).Caption; minutes = $z.minute; ok = -not $script:Bad; rows = $rows }) -Depth 5 | Set-Content (Join-Path (Split-Path $Out) 'Otchet_Dlitelno.json') -Encoding UTF8
+Say ''; Say 'Проверки закончены'; exit 0

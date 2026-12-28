@@ -65,7 +65,7 @@ function dcTaskMenu(key) {
     node.addEventListener('click', e => { const b = e.target.closest('[data-plus]'); if (!b) return; const to = medDayAdd(todayKey(), +b.dataset.plus); if (t.mode === 'someday') Object.assign(t, { mode: 'once', date: to, from: to, to, times: [] }); else dcMoveTask(id, day, time, to); done(); sh.close(); toast('Перенесено на ' + fmtDayKey(to)); });
 }
 
-// ---------- Печать: один лист A4 ----------
+// ---------- Печать: лист A4; если день не помещается, остальное целиком переходит на следующие листы ----------
 async function dcPdf(day) {
     const b = dcBuild(day), pdf = new PdfWriter({ title: 'iLife — карточка дня ' + day, footer: false }), K = '#111111', G = '#555555', M = 40, W = pdf.W - M * 2, p = almatyParts(keyToMs(day));
     pdf.rect(M, 34, 74, 74, K, 10); pdf.textAt(String(p.d), M + 37, 82, 40, { bold: true, color: '#ffffff', align: 'center' }); pdf.textAt(MED_WD[medWd(day)].toUpperCase(), M + 37, 99, 10, { bold: true, color: '#ffffff', align: 'center' });
@@ -91,15 +91,25 @@ async function dcPdf(day) {
         return { f, lh, goals, gh, cols, body: Math.max(...hh), free: bottom - top - gh - Math.max(...hh) };
     };
     const noteText = b.note, noteMin = () => 78; let L = layout(12.5); for (let f = 12.5; f > 9 && L.free < noteMin(); f -= .5) L = layout(f - .5);
-    let cut = 0; while (L.free < 40 && secs.length) { const s = secs.slice().sort((x, y) => y[1].length - x[1].length)[0]; if (s[1].length < 2) break; s[1] = s[1].slice(0, -1); secs[secs.findIndex(x => x[0] === s[0])] = s; cut++; L = layout(9); }
+    const rest = []; let cut = 0; while (L.free < 40 && secs.length) { const s = secs.slice().sort((x, y) => y[1].length - x[1].length)[0]; if (s[1].length < 2) break; rest.push([s[0], s[1][s[1].length - 1]]); s[1] = s[1].slice(0, -1); secs[secs.findIndex(x => x[0] === s[0])] = s; cut++; L = layout(9); }
     let y = top; if (L.goals.length) { pdf.rect(M, y, W, L.gh - 8, '#efefef', 8); pdf.textAt('ГЛАВНОЕ', M + 12, y + 16, 9, { bold: true, color: G }); let gy = y + 24; L.goals.forEach((l, i) => { pdf.textAt((i + 1) + '.', M + 12, gy + L.f + 1, L.f + 1.5, { bold: true, color: K }); l.forEach((x, k) => pdf.textAt(x, M + 32, gy + L.f + 1 + k * (L.f + 1.5) * 1.3, L.f + 1.5, { bold: true, color: K })); gy += l.length * (L.f + 1.5) * 1.3 + 5; }); y += L.gh; }
     L.cols.forEach((col, c) => { const x = M + c * (colW + 18); let cy = y; col.forEach(s => { pdf.textAt(s.n, x, cy + 13, 12, { bold: true, color: K }); pdf.line(x, cy + 18, x + colW, cy + 18, K, 1.1); cy += 24; s.rows.forEach(({ r, l, t, h }) => { if (r.info) pdf.rect(x + 4, cy + L.f * .35, 4, 4, K, 2); else pdf.box(x + 1, cy + 1, L.f, K, r.done); l.forEach((q, i) => pdf.textAt(q, x + 22, cy + L.f - .5 + i * L.lh, L.f, { color: K, bold: false })); t.forEach((q, i) => pdf.textAt(q, x + 22, cy + L.f - 1 + l.length * L.lh + i * (L.f - 2) * 1.25, L.f - 2, { color: G })); cy += h; }); cy += 8; }); });
-    y += L.body + 6; if (bottom - y > 36) { pdf.textAt('Заметки', M, y + 12, 12, { bold: true, color: K }); pdf.line(M, y + 17, M + W, y + 17, K, 1.1); y += 22; pdf.wrap(noteText, 11, false, W).filter((x, i) => noteText && y + 14 + i * 15 < bottom).forEach(x => { pdf.textAt(x, M, y + 12, 11, { color: K }); y += 15; }); for (let ly = y + 22; ly <= bottom; ly += 22) pdf.line(M, ly, M + W, ly, '#9a9a9a', .6); }
-    pdf.textAt('iLife · ' + authorName() + (cut ? ' · не поместилось дел: ' + cut + ', они есть в приложении' : ''), M, pdf.H - 20, 8, { color: G }); if (b.total) pdf.textAt('Дел: ' + b.total, pdf.W - M, pdf.H - 20, 8, { color: G, align: 'right' });
-    return { pdf, cut, size: L.f };
+    // длинные заметки к делам на первом листе показаны двумя строками, полный текст — дальше
+    const longNotes = L.cols.flat().flatMap(p => p.rows).filter(x => x.r.note && pdf.wrap(x.r.note, L.f - 2, false, colW - 24).length > 2).map(x => x.r);
+    let noteRest = noteText ? pdf.wrap(noteText, 11, false, W) : []; y += L.body + 6; if (bottom - y > 36) { pdf.textAt('Заметки', M, y + 12, 12, { bold: true, color: K }); pdf.line(M, y + 17, M + W, y + 17, K, 1.1); y += 22; const all = noteText ? pdf.wrap(noteText, 11, false, W) : []; while (all.length && y + 14 < bottom) { pdf.textAt(all.shift(), M, y + 12, 11, { color: K }); y += 15; } noteRest = all; for (let ly = y + 22; ly <= bottom; ly += 22) pdf.line(M, ly, M + W, ly, '#9a9a9a', .6); }
+    pdf.textAt('iLife · ' + authorName() + (cut || noteRest.length || longNotes.length ? ' · продолжение на следующем листе' : ''), M, pdf.H - 20, 8, { color: G }); if (b.total) pdf.textAt('Дел: ' + b.total, pdf.W - M, pdf.H - 20, 8, { color: G, align: 'right' });
+    const more = cut || noteRest.length || longNotes.length;
+    if (more) {
+        const head = () => { pdf.textAt('Продолжение · ' + fmtDayKey(day, true), M, 48, 13, { bold: true, color: K }); pdf.line(M, 56, M + W, 56, K, 1); y = 66; }, room = h => { if (y + h > pdf.H - 40) { pdf.newPage(); head(); } }, title = t => { room(40); pdf.textAt(t, M, y + 13, 12, { bold: true, color: K }); y += 22; }, line = (t, x, f, o) => { room(f * 1.35); pdf.textAt(t, x, y + f, f, { color: K, ...o }); y += f * 1.35; };
+        pdf.newPage(); head(); let last = '';
+        rest.reverse().sort((a, c) => DC_PARTS.findIndex(x => x[1] === a[0]) - DC_PARTS.findIndex(x => x[1] === c[0])).forEach(([n, r]) => { if (n !== last) { title(n); last = n; } room(16); if (!r.info) pdf.box(M + 1, y + 1, 10, K, r.done); pdf.wrap((r.time ? r.time + '  ' : '') + r.text, 10.5, false, W - 24).forEach(t => line(t, M + 22, 10.5)); if (r.note) pdf.wrap(r.note, 9, false, W - 24).forEach(t => line(t, M + 22, 9, { color: G })); y += 5; });
+        if (longNotes.length) { title('Подробности дел'); longNotes.forEach(r => { pdf.wrap(r.text, 10.5, true, W).forEach(t => line(t, M, 10.5, { bold: true })); pdf.wrap(r.note, 10, false, W).forEach(t => line(t, M, 10)); y += 6; }); }
+        if (noteRest.length) { title('Заметки, продолжение'); noteRest.forEach(t => line(t, M, 11)); }
+    }
+    return { pdf, cut, more, pages: pdf.pages.length, size: L.f };
 }
 async function dcPrint() {
-    const { pdf } = await dcPdf(dcDay), blob = await pdf.build();
+    const { pdf, more, pages } = await dcPdf(dcDay); if (more) toast('День не помещается на один лист: остальное напечатается на следующих, всего листов ' + pages, { ms: 7000 }); const blob = await pdf.build();
     if (isMobileDevice() || nativeFileBridge()) { const r = await deliverFile(blob, stampName('Карточка_' + dcDay, 'pdf')); toast(r === 'unsupported' ? 'Откройте iLife в браузере, чтобы сохранить PDF' : 'PDF готов, отправьте его на печать'); return; }
     const old = $('#dc-print'); if (old) old.remove(); const f = document.createElement('iframe'), u = URL.createObjectURL(blob); f.id = 'dc-print'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0'; f.src = u;
     f.onload = () => setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { window.open(u, '_blank'); } }, 300); document.body.appendChild(f);

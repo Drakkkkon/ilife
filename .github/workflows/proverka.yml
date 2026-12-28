@@ -124,12 +124,12 @@ jobs:
   dlitelno-windows:
     needs: build
     runs-on: windows-2025
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/download-artifact@v4
         with: { name: windows-kit, path: kit }
       - shell: cmd
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File kit\Proverka_Dlitelnaya.ps1 -Auto -Minutes 60
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File kit\Proverka_Windows11.ps1 -Auto -Long 60
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: otchet-dlitelno-windows, path: 'kit/Otchet_*', retention-days: 7 }
@@ -182,7 +182,7 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - name: Стенд
         run: |
-          mkdir -p $RUNNER_TEMP/t && cd $RUNNER_TEMP/t && npm init -y >/dev/null && npm i --no-audit --no-fund firebase@9.23.0 playwright@1.56.0 pdfjs-dist@4 >/dev/null
+          sudo apt-get install -y -q poppler-utils >/dev/null; mkdir -p $RUNNER_TEMP/t && cd $RUNNER_TEMP/t && npm init -y >/dev/null && npm i --no-audit --no-fund firebase@9.23.0 playwright@1.56.0 pdfjs-dist@4 >/dev/null
           curl -fsSL -o db.jar https://storage.googleapis.com/firebase-preview-drop/emulator/firebase-database-emulator-v4.11.2.jar; (nohup java -jar db.jar --host 127.0.0.1 --port 9000 >db.log 2>&1 &); sleep 6
           echo "NODE_PATH=$PWD/node_modules" >> $GITHUB_ENV; echo "FIREBASE_DIR=$PWD/node_modules/firebase" >> $GITHUB_ENV
           cd $GITHUB_WORKSPACE; for v in 'bed9076 v2234' 'origin/main v2235' 'v2.23.2 v2232'; do set -- $v; mkdir -p ../$2; git archive $1 | tar x -C ../$2; done; (cd server && npm ci --no-audit --no-fund >/dev/null); mkdir -p otchet/snimki

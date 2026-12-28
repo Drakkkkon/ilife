@@ -76,7 +76,7 @@ const ILStore = (function () {
         if (!ok && !put.length) toast('Не хватило места в памяти браузера — сохранить не удалось');
         return ok || put.length > 0;
     }
-    LS.set = function (key, val) { return key === 'extra' ? setExtra(val) : rawSet.call(LS, key, val); };
+    LS.set = function (key, val, memo, touched) { return key === 'extra' ? setExtra(val, memo, touched) : rawSet.call(LS, key, val); };
 
     // Вызывается один раз в начале запуска, до синхронизации
     async function hydrate(list) {
@@ -109,7 +109,7 @@ const ILStore = (function () {
         return want.every(x => have.get(String(x.id)) === JSON.stringify(x)) && new Set(want.map(x => String(x.id))).size === have.size;
     }
     const flush = async () => { let c; do { c = chain; await c; } while (c !== chain); };
-    return { hydrate, flush, verify, tx, split, set: setExtra, info: () => ({ cold: known.size, failed, limit: LIMIT }) };
+    return { hydrate, flush, verify, tx, split, info: () => ({ cold: known.size, failed, limit: LIMIT }) };
 })();
 
 // ---------- Резервные копии: общий формат, контрольная сумма, шифрование ----------

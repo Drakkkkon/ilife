@@ -36,7 +36,7 @@ function ilBridgeWrite(op){
 function ilBridgeDescribe(q){return ilBridgePreviewText(q)+(q.expiresAt?'\nПодтвердить до '+fmtDateTime(q.expiresAt):'');}
 const IL_BRIDGE_WORDS={...{plan:'планируется',active:'действует',paused:'на паузе',archive:'в архиве',cancelled:'отменена'},...{idea:'идея',review:'на рассмотрении',planned:'запланировано',dev:'в разработке',later:'отложено'},week:'раз в неделю',month:'раз в месяц',quarter:'раз в 3 месяца',year:'раз в год',true:'да',false:'нет',movie:'фильм',tv:'сериал',queue:'посмотреть',watching:'смотрю',watched:'просмотрено',birthday:'день рождения',anniversary:'годовщина',other:'другое'};
 // Какие проекты владелец открыл ChatGPT. Право «Проекты» само по себе не открывает ни одного
-const ilBridgeProjects=()=>{const v=LS.get('bridge_projects',null);return v&&v.all===true?undefined:Array.isArray(v?.ids)?v.ids:[];};
+const ilBridgeProjects=()=>{const v=LS.get('bridge_projects',null);if(v&&(v.owner||'local')!==ilBridgeOwner())return [];return v&&v.all===true?undefined:Array.isArray(v?.ids)?v.ids:[];};
 const ilBridgeProjectOpen=id=>{const l=ilBridgeProjects();return !l||l.includes(id);};
 function ilBridgePreview(q){
     const s=ILBridgeSchema,data=s.validate(q.kind,q.data||{}),read=Object.fromEntries(Object.keys(s.sections).filter(k=>!['finance','diary'].includes(k)).map(k=>[k,{read:true}]));
@@ -72,7 +72,7 @@ function ilBridgePlan5Only(gs){if(ilBridgePlan5())return gs;const r=Object.fromE
 function ilBridgeGrantsFor(gs){if(!ilBridgeCaps().includes('health2'))return Object.fromEntries(Object.entries(ilBridgePlan5Only(gs)).filter(([k])=>!ILBridgeSchema.health2.includes(k)));gs=ilBridgePlan5Only(gs);const days=LS.get('bridge_term',7);if(days)for(const k of ILBridgeSchema.sensitive)if(gs[k]&&(gs[k].read||gs[k].write))gs[k].until=Date.now()+days*86400000;return gs;}
 function ilBridgeProjectBox(){
     let box=$('#bridge-projects');const terms=$('#bridge-terms');if(!terms)return;if(!box){box=document.createElement('div');box.id='bridge-projects';terms.before(box);
-        box.addEventListener('change',()=>{LS.set('bridge_projects',{all:$('#bridge-projects-all').checked,ids:$$('[data-bridge-project]:checked',box).map(e=>e.dataset.bridgeProject)});ilBridgeProjectBox();ilBridgeSchedulePublish(true);});}
+        box.addEventListener('change',()=>{LS.set('bridge_projects',{owner:ilBridgeOwner(),all:$('#bridge-projects-all').checked,ids:$$('[data-bridge-project]:checked',box).map(e=>e.dataset.bridgeProject)});ilBridgeProjectBox();ilBridgeSchedulePublish(true);});}
     const on=ilBridgePlan5()&&$$('#bridge-grants [data-sec=projects]').some(e=>e.checked);box.hidden=!on;if(!on)return;
     const list=imList('project').sort((a,b)=>a.name.localeCompare(b.name,'ru')),open=ilBridgeProjects(),n=open?list.filter(p=>open.includes(p.id)).length:list.length;
     box.innerHTML='<h4 class="opt-h">Какие проекты открыты ChatGPT · '+n+' из '+list.length+'</h4><p class="hint">Остальные он не увидит и не сможет изменить. Новые проекты закрыты, пока вы их не отметите.</p><label class="im-inline"><input type="checkbox" id="bridge-projects-all"'+(open?'':' checked')+'> Все проекты, в том числе будущие</label>'+list.map(p=>'<label class="im-inline bridge-project"><input type="checkbox" data-bridge-project="'+esc(p.id)+'"'+(!open||open.includes(p.id)?' checked':'')+(open?'':' disabled')+'> '+esc(p.name)+'</label>').join('')+(list.length?'':'<p class="hint">Проектов пока нет.</p>');
