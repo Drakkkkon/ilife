@@ -90,6 +90,8 @@ const snap = (ids, extra) => Object.assign({ app: 'ilife', format: 1, appVersion
     await new Promise(r => server.listen(0, '127.0.0.1', r)); base = 'http://127.0.0.1:' + server.address().port;
     browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 
+    if (process.env.DATA) { const code = await require('./data.cjs')({ device, rest, cloud, fakeDrive, sleep, base, next: () => { ns = RUN + 'd' + (++nsN); }, has: { OLD, RB, V2 } }); process.exit(code); }
+    if (process.env.SOAK) { const code = await require('./soak.cjs')({ device, rest, cloud, fakeDrive, sleep, base, next: () => { ns = RUN + 's' + (++nsN); } }); process.exit(code); }
     if (process.env.ZAMER) { // замер: 2000 идей и столько же операций; ZAMER=1 node tools/sync-test/run.cjs <папка сайта>
         const a = await device(); await a.sync(); await a.evaluate(() => { for (let i = 0; i < 2000; i++) { ideas.push({ id: 'z' + i, text: 'Вымышленная идея номер ' + i, createdAt: 1, files: [] }); extra.push({ id: 'o' + i, kind: 'finance_tx', type: 'expense', date: '2026-0' + (1 + i % 9) + '-11', time: '', amountMinor: 100 + i, currency: 'KZT', category: 'Продукты', note: '', createdAt: 1 }); } saveIdeas(); saveExtra(); });
         const t = async f => { const x = Date.now(); await f(); return Date.now() - x; }, r = { первая: await t(() => a.sync()), повторная: [], новая_запись: [] };

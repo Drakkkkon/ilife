@@ -53,3 +53,4 @@ html[data-mode=dark] .mma-links a{color:#8ab4f8}
 .chip.is-warn{color:color-mix(in oklab,var(--md-error) 86%,var(--md-on-surface))}
 @media(pointer:coarse){#finance .dash-journal .fin-actions .btn,#finance-link-purchase,.un-task-link,#movies .dash-movie-rail .btn{min-height:2.25rem}#ideas .attach-row .btn{min-width:2.5rem;flex:1 1 2.5rem}.mma-links a{padding:.5rem 0}.lf-cal button{min-height:2.25rem}}
 .bridge-grant-row[hidden]{display:none!important}
+#bridge-projects{margin:0 0 1rem}#bridge-projects .bridge-project{display:flex;margin:.35rem 0;overflow-wrap:anywhere}

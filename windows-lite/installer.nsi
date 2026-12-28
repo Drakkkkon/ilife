@@ -7,9 +7,12 @@
 ; новая версия в <папка>\update-new (SHA-256) → прежние файлы в update-old, новые на место → сверка → реестр → готово.
 ; Списки сумм: program.sha256 и data.sha256 рядом с копиями. Без SHA-256 установка не начинается.
 ; До последнего шага всё можно вернуть. Обновление кладёт копии в previous, переустановка той же версии — в reinstall.
-; Коды (/S): 0 установлено; 2 iLife открыта; 3 копия не получилась, замена не начата; 4 новая версия не поставлена, прежняя на месте
-; и сверена; 5 прежнюю вернуть не удалось. При 2–5 записи не изменены. После 5 установка сама не повторяется: нужен ключ /REPAIR
-; или «Да» в окне, причина — в <данные>\update-diagnostics.ini. Описание для Hub: docs/release/KODY_USTANOVSHCHIKA.md
+; Что происходит сейчас, записано в <данные>\update-state (journal.nsh) до каждого необратимого шага. Возврат признаётся удачным только
+; по SHA-256 файлов программы: наличие или отсутствие папки ничего не доказывает.
+; Коды (/S): 0 установлено; 1 отменено или уже идёт другая установка; 2 iLife открыта; 3 нет проверенной копии, замена не начата;
+; 4 новая версия не поставлена, прежняя на месте и сверена (при чистой установке — программы нет); 5 прежнюю вернуть или подтвердить не удалось.
+; Записи установщик не меняет ни при каком коде. После 5 установка сама не повторяется: нужен ключ /REPAIR или «Да» в окне,
+; причина — в <данные>\update-diagnostics.ini. Описание для Hub: docs/release/KODY_USTANOVSHCHIKA.md
 ; =====================================================================================================
 Unicode true
 !ifndef VERSION
@@ -37,6 +40,7 @@ Unicode true
 !endif
 !define EXE "iLifeLite.exe"
 !define DATA "$LOCALAPPDATA\${DATANAME}"
+!define RECORDS "${DATA}\WebView2\EBWebView\Default"
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPKEY}"
 
 !include "MUI2.nsh"
@@ -91,11 +95,18 @@ Var Broken      ; 1 — прошлый возврат не удался: на м
 Var RegDone
 Var Repair      ; 1 — человек видел диагностику и попросил починить (ключ /REPAIR или «Да» в окне)
 Var UninstSha   ; сумма программы удаления: её создаёт сам установщик
-Var SizeA
+Var OldCopy     ; проверенная копия прежней версии и её список сумм
+Var OldList
 Var CountA
 Var Tries
 Var NeedInst
 Var NeedData
+Var Began       ; 1 — замена файлов начата (этим или прерванным прошлым запуском)
+Var Copied      ; 1 — копия прежней версии сделана и сверена, её список сумм годится для проверки возврата
+Var Verified    ; 1 — прежняя версия после возврата сверена по SHA-256
+Var DataList    ; 1 — список сумм записей сделан этим запуском
+Var DataState   ; verified, unverified или none — что известно о записях
+Var DataMsg
 
 ; Проверочная сборка установщика (make-installer.cjs --qa): те же шаги, но отказ можно вызвать ключом. В выпуске этих строк нет.
 !macro QA KEY
@@ -166,8 +177,19 @@ Var NeedData
 !ifdef QA
 Var QaStep
 Var QaKill
+Var QaDrop      ; /QAdrop=N — на шаге N пропадает папка update-old
+Var QaJournal   ; /QAjournal=СОСТОЯНИЕ — это состояние записать нельзя
+Var QaWalk      ; /QAwalk=N — N-е чтение папки прерывается ошибкой диска
 Function QaTick
   IntOp $QaStep $QaStep + 1
+  ${If} $QaStep == $QaDrop
+    RMDir /r "$INSTDIR\update-old"
+    Push $0
+    FileOpen $0 "$LOCALAPPDATA\qa-dropped" w
+    FileClose $0
+    Pop $0
+    ClearErrors
+  ${EndIf}
   ${If} $QaStep == $QaKill
     System::Call 'kernel32::GetCurrentProcess() p .r0'
     System::Call 'kernel32::TerminateProcess(p r0, i 99)'
@@ -199,8 +221,14 @@ FunctionEnd
   !insertmacro ${DO} "WebView2Loader.dll"
 !macroend
 
-!macro Remove PATH
+; Папка удаляется со всем содержимым, но ссылки (symlink, junction) внутри неё сначала снимаются сами: файлы, на которые они ведут, не трогаются
+!macro Wipe PATH
+  Push "${PATH}"
+  Call DropLinks
   RMDir /r "${PATH}"
+!macroend
+!macro Remove PATH
+  !insertmacro Wipe "${PATH}"
   Delete "${PATH}"
   ${If} ${FileExists} "${PATH}"
     StrCpy $Bad "не удаётся убрать ${PATH}"
@@ -232,24 +260,8 @@ FunctionEnd
   StrCpy $R5 "${TO}"
   Call MoveNow
 !macroend
-; размер и число файлов: папка или один файл; нет такого — «нет»
-!macro Measure PATH SIZE COUNT
-  StrCpy ${SIZE} "нет"
-  StrCpy ${COUNT} "нет"
-  ${If} ${FileExists} "${PATH}\*.*"
-    ${GetSize} "${PATH}" "/S=0B" ${SIZE} ${COUNT} $0
-  ${ElseIf} ${FileExists} "${PATH}"
-    ClearErrors
-    FileOpen $0 "${PATH}" r
-    FileSeek $0 0 END ${SIZE}
-    FileClose $0
-    StrCpy ${COUNT} 1
-    ${If} ${Errors}
-      StrCpy ${SIZE} "не читается"
-    ${EndIf}
-  ${EndIf}
-!macroend
 !include "sums.nsh"
+!include "journal.nsh"
 
 ; ---------- копии: new → program, data.new → data, version.new → version.txt и списки сумм; прежние ждут рядом до конца установки ----------
 !macro SlotPut NEW CUR
@@ -353,7 +365,7 @@ FunctionEnd
 !macroend
 ; файл или папка программы совпадает со списком сумм, сделанным до замены; чего не было — того и быть не должно
 !macro Intact NAME
-  !insertmacro Check "$INSTDIR" "$Slot\new.sha256" "program\${NAME}" 8 "$INSTDIR\${NAME}"
+  !insertmacro Check "$INSTDIR" "$OldList" "program\${NAME}" 8 "$INSTDIR\${NAME}"
 !macroend
 !macro Repair NAME
   StrCpy $Bad ""
@@ -361,13 +373,13 @@ FunctionEnd
   ${If} $Bad != ""
     ; копия тоже проверяется: испорченным файлом ничего не чинить
     StrCpy $Bad ""
-    !insertmacro Check "$Slot\new" "$Slot\new.sha256" "program\${NAME}" 8 "$Slot\new\${NAME}"
+    !insertmacro Check "$OldCopy" "$OldList" "program\${NAME}" 8 "$OldCopy\${NAME}"
     ${If} $Bad == ""
-      RMDir /r "$INSTDIR\${NAME}"
+      !insertmacro Wipe "$INSTDIR\${NAME}"
       Delete "$INSTDIR\${NAME}"
       !insertmacro Tick
-      ${If} ${FileExists} "$Slot\new\${NAME}"
-        CopyFiles /SILENT "$Slot\new\${NAME}" "$INSTDIR"
+      ${If} ${FileExists} "$OldCopy\${NAME}"
+        CopyFiles /SILENT "$OldCopy\${NAME}" "$INSTDIR"
       ${EndIf}
       !insertmacro Tick
     ${Else}
@@ -375,25 +387,71 @@ FunctionEnd
     ${EndIf}
   ${EndIf}
 !macroend
-; Возврат прежних файлов. Успехом считается только совпадение SHA-256 каждого файла со списком, сделанным до замены.
+; То, что поставил этот установщик при чистой установке, когда update-old пропала: свои файлы узнаются по суммам, чужие остаются
+!macro DropOwn NAME
+  StrCpy $Bad ""
+  !insertmacro Check "$INSTDIR" "$PLUGINSDIR\setup.sha256" "program\${NAME}" 8 "$INSTDIR\${NAME}"
+  ${If} $Bad == ""
+  ${AndIf} $CheckN > 0
+    !insertmacro Wipe "$INSTDIR\${NAME}"
+    Delete "$INSTDIR\${NAME}"
+  ${EndIf}
+!macroend
+!macro OwnIntact NAME
+  !insertmacro Placed "${NAME}"
+!macroend
+; Возврат прежних файлов. Успех — только совпадение SHA-256 каждого файла программы со списком, сделанным до замены.
+; Папка update-old может исчезнуть (антивирус, сбой диска, чистка): это не доказывает, что замена не начиналась.
 Function Undo
   StrCpy $Restored 0
+  StrCpy $Verified 0
+  ${If} $Began == 1
+    ; не записалось — в журнале остаётся «замена начата», и следующий запуск снова придёт сюда
+    !insertmacro Journal "ROLLBACK_STARTED"
+  ${EndIf}
   !insertmacro QA "lost"
   Call SlotUndo
   !insertmacro QA "badold"
   !insertmacro QA "badboth"
   StrCpy $Bad ""
-  ${IfNot} ${FileExists} "$INSTDIR\update-old\*.*"
-    ; до замены не дошло: файлы программы не трогали
+  ${If} $Began != 1
+  ${AndIf} $Copied != 1
+    ; ни один файл программы не трогали, и сверить их пока не с чем
     StrCpy $Restored 1
     Return
   ${EndIf}
-  CreateDirectory "$INSTDIR\update-new"
-  !insertmacro NewItems Unplace
-  !insertmacro NewItems Return
-  !insertmacro OldItems Return
+  StrCpy $OldCopy "$Slot\new"
+  StrCpy $OldList "$Slot\new.sha256"
+  ${IfNot} ${FileExists} "$OldList"
+    StrCpy $OldCopy "$Slot\program"
+    StrCpy $OldList "$Slot\program.sha256"
+  ${EndIf}
+  ; последнее переименование уже прошло, а отметка «готово» — нет: прежние файлы целы под другим именем
+  ${If} $Began == 1
+  ${AndIfNot} ${FileExists} "$INSTDIR\update-old"
+  ${AndIf} ${FileExists} "$INSTDIR\update-trash\kept"
+    Rename "$INSTDIR\update-trash" "$INSTDIR\update-old"
+    !insertmacro Tick
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR\update-old\*.*"
+    CreateDirectory "$INSTDIR\update-new"
+    !insertmacro NewItems Unplace
+    !insertmacro NewItems Return
+    !insertmacro OldItems Return
+  ${ElseIf} $Began == 1
+    DetailPrint "Папка с прежними файлами пропала: программа сверяется с копией"
+  ${EndIf}
   ${If} $HadOld == 0
     ; программы не было: вернуть нужно только пустое место
+    ${If} $Began == 1
+    ${AndIfNot} ${FileExists} "$INSTDIR\update-old\*.*"
+      !insertmacro NewItems DropOwn
+      StrCpy $Bad ""
+      Delete "$INSTDIR\${EXE}"    ; его до установки не было: по нему установщик и решает, стоит ли программа
+    ${EndIf}
+    ${If} ${FileExists} "$INSTDIR\${EXE}"
+      StrCpy $Bad "не удаётся убрать $INSTDIR\${EXE}"
+    ${EndIf}
     ${If} $Bad == ""
       StrCpy $Restored 1
     ${EndIf}
@@ -410,23 +468,113 @@ Function Undo
       !insertmacro OldItems Intact
     ${EndIf}
     ${If} $Bad == ""
-    ${AndIf} ${FileExists} "$INSTDIR\${EXE}"
+    ${AndIfNot} ${FileExists} "$INSTDIR\${EXE}"
+      StrCpy $Bad "нет $INSTDIR\${EXE}"
+    ${EndIf}
+    ${If} $Bad == ""
+      Call VersionBack
+    ${EndIf}
+    ${If} $Bad == ""
       StrCpy $Restored 1
+      StrCpy $Verified 1
     ${EndIf}
   ${EndIf}
   ${If} $Restored == 1
+  ${AndIf} $Began == 1
+    !insertmacro Journal "ROLLBACK_VERIFIED"
     ; остатки не должны попасть в следующую установку
-    RMDir /r "$INSTDIR\update-trash"
+    !insertmacro Wipe "$INSTDIR\update-trash"
     !insertmacro Tick
     Rename "$INSTDIR\update-old" "$INSTDIR\update-trash"
     !insertmacro Tick
   ${EndIf}
+FunctionEnd
+; Номер возвращённой версии: в самом файле и в «Приложениях» Windows. $OldVer может быть неизвестен после обрыва — тогда он берётся из файла.
+Function VersionBack
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  ClearErrors
+  GetDLLVersion "$INSTDIR\${EXE}" $0 $1
+  ${IfNot} ${Errors}
+    IntOp $2 $0 / 0x10000
+    IntOp $3 $0 & 0xFFFF
+    IntOp $4 $1 / 0x10000
+    StrCpy $2 "$2.$3.$4"
+    ${If} $OldVer == ""
+      StrCpy $OldVer $2
+    ${EndIf}
+    StrLen $3 $2
+    StrCpy $4 $OldVer $3
+    ${If} $4 != $2
+      StrCpy $Bad "номер файла $2, а должен быть $OldVer"
+    ${EndIf}
+  ${EndIf}
+  ${If} $Bad == ""
+  ${AndIf} $OldVer != ""
+  ${AndIf} $OldVer != "old"
+    ReadRegStr $0 HKCU "${REGKEY}" "DisplayVersion"
+    ${If} $0 != $OldVer
+      WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "$OldVer"
+      ReadRegStr $0 HKCU "${REGKEY}" "DisplayVersion"
+      ${If} $0 != $OldVer
+        StrCpy $Bad "в «Приложениях» Windows остался номер $0 вместо $OldVer"
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+; Что известно о записях: сверяются со списком сумм, сделанным этим запуском. Не с чем сверить — так и сказать.
+!macro DataPart NAME
+  ${If} $Bad == ""
+    !insertmacro Check "${RECORDS}" "$R4" "data\${NAME}" 5 "${RECORDS}\${NAME}"
+  ${EndIf}
+!macroend
+Function DataSay
+  Push $Bad
+  Push $R4
+  StrCpy $DataState "unverified"
+  StrCpy $DataMsg "Установщик записи не менял, но сверить их не удалось. Папку ${DATA} не удаляйте."
+  ${If} $DataList == 1
+    StrCpy $R4 "$Slot\data.new.sha256"
+    ${IfNot} ${FileExists} "$R4"
+      StrCpy $R4 "$Slot\data.sha256"
+    ${EndIf}
+    StrCpy $Bad ""
+    !insertmacro DataPart "Local Storage"
+    !insertmacro DataPart "IndexedDB"
+    ${If} $Bad == ""
+      StrCpy $DataState "verified"
+      StrCpy $DataMsg "Записи не изменены: каждый файл сверен по SHA-256."
+    ${EndIf}
+  ${Else}
+    Push "${RECORDS}\Local Storage"
+    Call PathKind
+    Pop $R4
+    Push "${RECORDS}\IndexedDB"
+    Call PathKind
+    Pop $Bad
+    ${If} $R4 == "none"
+    ${AndIf} $Bad == "none"
+      StrCpy $DataState "none"
+      StrCpy $DataMsg "Записей iLife на этом компьютере нет."
+    ${EndIf}
+  ${EndIf}
+  Pop $R4
+  Pop $Bad
 FunctionEnd
 ; Диагностика: её читают Hub, iLife и человек. $R9 — код.
 !macro Ini KEY VALUE
   WriteINIStr "${DATA}\update-diagnostics.ini" "update" "${KEY}" "${VALUE}"
 !macroend
 Function Diagnose
+  Call DataSay
   Push $0
   Push $1
   Push $2
@@ -448,6 +596,8 @@ Function Diagnose
   !insertmacro Ini "copies" "$Slot"
   !insertmacro Ini "reason" "$R8"
   !insertmacro Ini "detail" "$Bad"
+  !insertmacro Ini "state" "$Phase"
+  !insertmacro Ini "records" "$DataState"
   ${GetTime} "" "L" $0 $1 $2 $R4 $R5 $R6 $R7
   !insertmacro Ini "time" "$2-$1-$0 $R5:$R6:$R7"
   ${DriveSpace} "$INSTDIR" "/D=F /S=M" $0
@@ -491,29 +641,40 @@ Function CleanDir
   !insertmacro Remove "$INSTDIR\update-new"
   !insertmacro Remove "$INSTDIR\update-trash"
 FunctionEnd
-; $R8 — что случилось. Возвращает прежнюю версию и выходит с кодом 4 или 5.
+; Уборка после возврата. Состояние не записалось — копии остаются: без них следующий запуск не сможет подтвердить возврат.
+Function Tidy
+  Call CleanDir
+  ${If} $Began != 1
+  ${OrIf} $JournalBad != 1
+    Call SlotClean
+    Call JournalDrop
+  ${EndIf}
+  RMDir "$INSTDIR"
+FunctionEnd
+; $R8 — что случилось. Возвращает прежнюю версию и выходит с кодом 4 или 5; если проверенной копии ещё не было — 3.
 Function GiveUp
   DetailPrint "$R8"
   Call Undo
   ${If} $Restored != 1
   ${OrIf} $Broken == 1
     DetailPrint "Не возвращено: $Bad"
-    ; метка: следующий запуск поставит новую версию начисто
+    ; метка и состояние: следующий запуск сначала покажет причину и спросит человека
     FileOpen $0 "$INSTDIR\update-broken" w
     FileClose $0
+    !insertmacro Journal "REPAIR_REQUIRED"
     StrCpy $R9 5
     Call Diagnose
     SetErrorLevel 5
-    MessageBox MB_OK|MB_ICONSTOP "$R8$\r$\n$\r$\nПрежнюю версию вернуть не удалось, iLife может не запускаться. Записи не изменены.$\r$\n$\r$\nСам установщик больше ничего не повторяет. Освободите место на диске, закройте другие программы и запустите его ещё раз: он покажет, что случилось, и предложит починить.$\r$\n$\r$\nКопии: $Slot$\r$\nЧто случилось: ${DATA}\update-diagnostics.ini" /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "$R8$\r$\n$\r$\nПрежнюю версию вернуть не удалось, iLife может не запускаться. $DataMsg$\r$\n$\r$\nСам установщик больше ничего не повторяет. Освободите место на диске, закройте другие программы и запустите его ещё раз: он покажет, что случилось, и предложит починить.$\r$\n$\r$\nКопии: $Slot$\r$\nЧто случилось: ${DATA}\update-diagnostics.ini" /SD IDOK
     Quit
   ${EndIf}
+  StrCpy $R9 4
   ${If} $HadOld == 1
-    ${If} $RegDone == 1
-      WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "$OldVer"
-    ${EndIf}
-    StrCpy $R7 "Прежняя версия $OldVer на месте, её файлы проверены по SHA-256. Записи не изменены."
-    ${IfNot} ${FileExists} "$INSTDIR\update-trash\*.*"
-      StrCpy $R7 "Прежняя версия $OldVer на месте, замена её файлов не начиналась. Записи не изменены."
+    StrCpy $R7 "Прежняя версия $OldVer на месте, её файлы проверены по SHA-256."
+    ${If} $Verified != 1
+      ; до копии дело не дошло: «прежняя версия проверена» сказать нельзя
+      StrCpy $R9 3
+      StrCpy $R7 "Обновление не начато: проверенной копии ещё не было, файлы версии $OldVer установщик не трогал."
     ${EndIf}
   ${Else}
     ; номер мог остаться и от прошлой прерванной установки; запись о программе в другой папке не трогается
@@ -523,15 +684,12 @@ Function GiveUp
       DeleteRegKey HKCU "${REGKEY}"
       DeleteRegKey HKCU "Software\${APPKEY}"
     ${EndIf}
-    StrCpy $R7 "iLife не установлена. Записи, если они были, не изменены."
+    StrCpy $R7 "iLife не установлена."
   ${EndIf}
-  StrCpy $R9 4
   Call Diagnose
-  Call CleanDir
-  Call SlotClean
-  RMDir "$INSTDIR"
-  SetErrorLevel 4
-  MessageBox MB_OK|MB_ICONSTOP "$R8$\r$\n$\r$\n$R7" /SD IDOK
+  Call Tidy
+  SetErrorLevel $R9
+  MessageBox MB_OK|MB_ICONSTOP "$R8$\r$\n$\r$\n$R7 $DataMsg" /SD IDOK
   Quit
 FunctionEnd
 ; копия не получилась: замена ещё не начиналась
@@ -547,39 +705,49 @@ Function NoBackup
   ${If} $Bad != ""
     ; новая копия не записана, а старую не удалось положить обратно: не удалять ничего и сказать, где она
     SetErrorLevel 3
-    MessageBox MB_OK|MB_ICONSTOP "$R8$\r$\n$\r$\nОбновление не начато: программа и записи не изменены. Прежние копии остались здесь под другими именами: $Slot" /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "$R8$\r$\n$\r$\nОбновление не начато, программу установщик не трогал. $DataMsg Прежние копии остались здесь под другими именами: $Slot" /SD IDOK
     Quit
   ${EndIf}
-  Call SlotClean
-  RMDir /r "$INSTDIR\update-old"
-  Call CleanDir
-  RMDir "$INSTDIR"
-  ${If} $Broken == 1
+  ${If} $Broken != 1
+    Call Tidy
+  ${Else}
+    Call CleanDir
+    Call SlotClean
+    !insertmacro Journal "REPAIR_REQUIRED"
     SetErrorLevel 5
-    MessageBox MB_OK|MB_ICONSTOP "$R8 Возможно, на диске мало места.$\r$\n$\r$\nУстановка не начата. iLife осталась неполной с прошлого раза и может не запускаться. Записи не изменены. Освободите место и запустите установщик ещё раз." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "$R8 Возможно, на диске мало места.$\r$\n$\r$\nУстановка не начата. iLife осталась неполной с прошлого раза и может не запускаться. $DataMsg Освободите место и запустите установщик ещё раз." /SD IDOK
     Quit
   ${EndIf}
   SetErrorLevel 3
-  MessageBox MB_OK|MB_ICONSTOP "$R8 Возможно, на диске мало места.$\r$\n$\r$\nОбновление не начато: программа и записи не изменены. Освободите место и запустите установщик ещё раз." /SD IDOK
+  MessageBox MB_OK|MB_ICONSTOP "$R8 Возможно, на диске мало места.$\r$\n$\r$\nОбновление не начато, программу установщик не трогал. $DataMsg Освободите место и запустите установщик ещё раз." /SD IDOK
   Quit
 FunctionEnd
-; Установщик прервал себя сам: при распаковке отказала запись. Прежние файлы к этому времени не тронуты.
+; Установщик прервал себя сам: при распаковке отказала запись. Возможно только до замены; что прежняя версия цела, всё равно проверяется.
 Function .onInstFailed
   SetOutPath "$TEMP"
-  ${IfNot} ${FileExists} "$INSTDIR\update-old\*.*"
-    Call SlotClean
-    Call CleanDir
-    RMDir "$INSTDIR"
-    ${If} $Broken == 1
-      SetErrorLevel 5
-    ${Else}
-      SetErrorLevel 4
-    ${EndIf}
+  StrCpy $R8 "Установка прервана: не удалось записать файлы новой версии. Возможно, на диске мало места."
+  Call Undo
+  StrCpy $R9 4
+  ${If} $Restored != 1
+  ${OrIf} $Broken == 1
+    StrCpy $R9 5
+    !insertmacro Journal "REPAIR_REQUIRED"
+  ${ElseIf} $HadOld == 1
+  ${AndIf} $Verified != 1
+    StrCpy $R9 3
   ${EndIf}
+  Call Diagnose
+  ${If} $R9 != 5
+    Call Tidy
+  ${EndIf}
+  SetErrorLevel $R9
 FunctionEnd
 
 !macro CopyRecords FROM
-  ${If} ${FileExists} "${FROM}\*.*"
+  Push "${FROM}"
+  Call PathKind
+  Pop $0
+  ${If} $0 != "none"
     ClearErrors
     CopyFiles /SILENT "${FROM}" "$Slot\data.new"
     ${If} ${Errors}
@@ -587,7 +755,6 @@ FunctionEnd
     ${EndIf}
   ${EndIf}
 !macroend
-!define RECORDS "${DATA}\WebView2\EBWebView\Default"
 
 ; мегабайты с запасом; пустая папка — 1
 !macro AddMB PATH VAR
@@ -644,10 +811,10 @@ FunctionEnd
 ; Выход без единого изменения в программе, копиях и записях.
 Function Stop
   StrCpy $R9 3
-  StrCpy $R7 "Обновление не начато: программа и записи не изменены."
+  StrCpy $R7 "Обновление не начато: установщик ничего не менял."
   ${If} $Broken == 1
     StrCpy $R9 5
-    StrCpy $R7 "iLife осталась неполной и может не запускаться. Записи не изменены.$\r$\n$\r$\nЧто случилось: ${DATA}\update-diagnostics.ini"
+    StrCpy $R7 "iLife осталась неполной и может не запускаться. Записи установщик не менял.$\r$\n$\r$\nЧто случилось: ${DATA}\update-diagnostics.ini"
   ${EndIf}
   Call Diagnose
   SetErrorLevel $R9
@@ -669,7 +836,7 @@ Function AskRepair
     Call Stop
   ${EndIf}
   ${DriveSpace} "$INSTDIR" "/D=F /S=M" $2
-  MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "$R8$\r$\n$\r$\nПричина: $0 $1$\r$\nСвободно на диске: $2 МБ. Копии: ${DATA}$\r$\n$\r$\nПочинить сейчас? Установщик вернёт прежнюю версию из проверенной копии, а если это невозможно — поставит ${VERSION} начисто. Записи не изменятся." /SD IDNO IDYES repair
+  MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "$R8$\r$\n$\r$\nПричина: $0 $1$\r$\nСвободно на диске: $2 МБ. Копии: ${DATA}$\r$\n$\r$\nПочинить сейчас? Установщик вернёт прежнюю версию из проверенной копии, а если это невозможно — поставит ${VERSION} начисто. Записи установщик не меняет." /SD IDNO IDYES repair
   StrCpy $R8 "Починка отменена."
   Call Stop
   repair:
@@ -681,11 +848,23 @@ Section "${APPNAME}" SecMain
   StrCpy $HadOld 0
   StrCpy $RegDone 0
   StrCpy $Broken 0
+  StrCpy $Began 0
+  StrCpy $Copied 0
+  StrCpy $DataList 0
+  StrCpy $JournalBad 0
+  StrCpy $Phase ""
   StrCpy $Slot "${DATA}\previous"
   ; закрыта ли программа именно в этой папке: открытый exe нельзя открыть на запись
   Call CloseApp
-  ; любой неожиданный выход дальше — «не установлено», а не «готово»
-  SetErrorLevel 4
+  ; любой неожиданный выход дальше — «результат неизвестен»: ни «готово», ни «прежняя версия на месте» без проверки говорить нельзя
+  SetErrorLevel 9
+  ${If} ${FileExists} "$INSTDIR\${EXE}"
+    StrCpy $HadOld 1          ; предварительно: для сообщения, если сорвётся уже первая распаковка
+  ${EndIf}
+  SetOverwrite try
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File "/oname=setup.sha256" "${SUMS}"
   StrCpy $OldVer ""
 
   ; ---------- 0. чем проверять и не чинить ли ----------
@@ -699,28 +878,80 @@ Section "${APPNAME}" SecMain
   !insertmacro QA "nosha"
   ${If} $ShaAlg == 0
     StrCpy $R8 "Windows не смогла посчитать SHA-256, поэтому целостность копии проверить нельзя."
-    ${If} ${FileExists} "$INSTDIR\update-old\*.*"
+    ${If} ${FileExists} "$INSTDIR\update-old"
     ${OrIf} ${FileExists} "$INSTDIR\update-broken"
+    ${OrIf} ${FileExists} "${JOURNAL}"
       StrCpy $Broken 1
     ${EndIf}
     Call Stop
   ${EndIf}
+  Call JournalRead
+  ${If} $JState != ""
+  ${AndIf} $JState != "damaged"
+    ; папка копий известна точно, а не по догадке
+    StrCpy $Slot "${DATA}\$JSlot"
+    StrCpy $Phase $JState
+  ${EndIf}
   ; Прошлый раз кончился кодом 5. Молча пробовать снова нельзя: сначала диагностика, затем решение человека.
   ${If} ${FileExists} "$INSTDIR\update-broken"
+  ${OrIf} $JState == "REPAIR_REQUIRED"
     StrCpy $Broken 1
     StrCpy $R8 "Прошлая установка не закончилась, и прежнюю версию вернуть не удалось."
     Call AskRepair
   ${EndIf}
 
   ; ---------- 1. прошлая установка прервалась на середине (например, выключился свет) ----------
-  ${If} ${FileExists} "$INSTDIR\update-old\*.*"
+  ; Три независимых признака: состояние в журнале, папка update-old, метки в папке копий. Достаточно любого.
+  ${If} $JState == "REPLACEMENT_STARTED"
+  ${OrIf} $JState == "REPLACEMENT_VERIFIED"
+  ${OrIf} $JState == "ROLLBACK_STARTED"
+  ${OrIf} $JState == "REPAIR_REQUIRED"
+    StrCpy $Began 1
+  ${ElseIf} ${FileExists} "$INSTDIR\update-old"
+    StrCpy $Began 1
+    ${If} $JState == "COMMITTED"
+      StrCpy $Began 0       ; новая версия была сверена и записана, это только неубранный остаток
+      !insertmacro Wipe "$INSTDIR\update-trash"
+      Rename "$INSTDIR\update-old" "$INSTDIR\update-trash"
+    ${EndIf}
+  ${ElseIf} $JState == ""
+  ${OrIf} $JState == "damaged"
+    Call SlotMarks          ; журнала нет или он испорчен
+    ${If} $0 == 1
+      StrCpy $Began 1
+      ; прервалась уборка после удачной установки: на месте целиком эта версия
+      StrCpy $Bad ""
+      !insertmacro NewItems Placed
+      ${If} $Bad == ""
+        StrCpy $Began 0
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  ${If} $Began == 1
     DetailPrint "Возвращаю версию после прерванной установки"
+    StrCpy $HadOld $JHad
     ${If} ${FileExists} "$INSTDIR\update-old\had-old"
+    ${OrIf} ${FileExists} "$Slot\new.sha256"
+    ${OrIf} ${FileExists} "$Slot\version.new"
       StrCpy $HadOld 1
     ${EndIf}
+    ${If} $HadOld != 1
+      StrCpy $HadOld 0
+      ; журнала нет, метки «программа стояла» тоже: спросить у папки копий
+      ${If} $JHad == ""
+      ${AndIf} ${FileExists} "$Slot\program.sha256"
+        Call SlotMarks
+        ${If} $0 == 1
+        ${AndIf} $1 == 1
+          StrCpy $HadOld 1
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+    StrCpy $OldVer $JVer
     Call Undo
     ${If} $Restored == 1
       Delete "$INSTDIR\update-broken"
+      StrCpy $Broken 0
     ${Else}
       ; вернуть прежнюю нечем. Ставить начисто — только с согласия человека: остатки и копии до этого не трогаются
       StrCpy $Broken 1
@@ -728,14 +959,17 @@ Section "${APPNAME}" SecMain
         DetailPrint "Не возвращено: $Bad"
         FileOpen $0 "$INSTDIR\update-broken" w
         FileClose $0
+        !insertmacro Journal "REPAIR_REQUIRED"
         StrCpy $R8 "Прошлая установка прервалась, и прежнюю версию вернуть не удалось: $Bad."
         StrCpy $R9 5
         Call Diagnose
         Call AskRepair
       ${EndIf}
       StrCpy $Bad ""
-      !insertmacro Remove "$INSTDIR\update-trash"
-      !insertmacro Move "$INSTDIR\update-old" "$INSTDIR\update-trash"
+      ${If} ${FileExists} "$INSTDIR\update-old"
+        !insertmacro Remove "$INSTDIR\update-trash"
+        !insertmacro Move "$INSTDIR\update-old" "$INSTDIR\update-trash"
+      ${EndIf}
       ${If} $Bad != ""
         StrCpy $R8 "Не удаётся убрать остатки прошлой установки: $Bad."
         Call GiveUp
@@ -746,6 +980,8 @@ Section "${APPNAME}" SecMain
     StrCpy $Broken 1
   ${EndIf}
   StrCpy $HadOld 0
+  StrCpy $Began 0
+  StrCpy $Bad ""
 
   ; ---------- 2. что стоит сейчас ----------
   StrCpy $OldVer ""
@@ -820,6 +1056,17 @@ Section "${APPNAME}" SecMain
     Call GiveUp
   ${EndIf}
 
+  !insertmacro Journal "PREPARING"
+  ${If} $JournalBad == 1
+    ; без сохранённого состояния прерванную замену нельзя было бы распознать
+    StrCpy $R8 "Не удаётся записать состояние установки в ${DATA}."
+    StrCpy $Bad "$JournalWhy"
+    ${If} $HadOld == 1
+      Call NoBackup
+    ${EndIf}
+    Call GiveUp
+  ${EndIf}
+
   ; ---------- 3. хватит ли места ----------
   StrCpy $NeedInst ${NEWMB}
   StrCpy $NeedData ${NEWMB}   ; установщик распаковывает себя во временную папку, обычно она на том же диске
@@ -848,6 +1095,7 @@ Section "${APPNAME}" SecMain
   ${If} $HadOld == 1
     DetailPrint "Сохраняю версию $OldVer"
     StrCpy $Bad ""
+    !insertmacro Journal "BACKUP_STARTED"
     CreateDirectory "$Slot\new"
     ; сначала суммы самих файлов, потом копия, потом сверка копии с суммами
     !insertmacro SumsBegin "$Slot\new.sha256"
@@ -874,9 +1122,17 @@ Section "${APPNAME}" SecMain
       StrCpy $R8 "Не удалось сохранить прежнюю версию."
       Call NoBackup
     ${EndIf}
+    StrCpy $Copied 1
   ${EndIf}
-  ${If} ${FileExists} "${RECORDS}\Local Storage\*.*"
-  ${OrIf} ${FileExists} "${RECORDS}\IndexedDB\*.*"
+  ; папка есть, но прочитать её нельзя — это не «записей нет»
+  Push "${RECORDS}\Local Storage"
+  Call PathKind
+  Pop $R4
+  Push "${RECORDS}\IndexedDB"
+  Call PathKind
+  Pop $R5
+  ${If} $R4 != "none"
+  ${OrIf} $R5 != "none"
     DetailPrint "Копирую и сверяю записи"
     ; окно закрыто, но WebView2 может ещё пару секунд держать файлы
     StrCpy $Tries 0
@@ -908,12 +1164,13 @@ Section "${APPNAME}" SecMain
       StrCpy $R8 "Не удалось сохранить копию записей."
       Call NoBackup
     ${EndIf}
+    StrCpy $DataList 1
   ${EndIf}
+  !insertmacro Journal "BACKUP_VERIFIED"
 
   ; ---------- 5. новая версия во временной папке рядом (тот же диск: замена — это переименование) ----------
   DetailPrint "Готовлю iLife ${VERSION}"
   StrCpy $Bad ""
-  SetOverwrite try
   ClearErrors
   SetOutPath "$INSTDIR\update-new"
   File /r "${SRC}\*.*"
@@ -922,7 +1179,6 @@ Section "${APPNAME}" SecMain
     StrCpy $Bad "не все файлы записаны"
   ${EndIf}
   SetOutPath "$PLUGINSDIR"   ; иначе папку нельзя переименовать
-  File "/oname=setup.sha256" "${SUMS}"
   !insertmacro Tick
   !insertmacro QA "badnew"
   !insertmacro CheckCopy "$INSTDIR\update-new" "$PLUGINSDIR\setup.sha256" "program" 8
@@ -947,6 +1203,12 @@ Section "${APPNAME}" SecMain
   ${EndIf}
 
   ; ---------- 6. замена. До строки «готово» каждый шаг обратим ----------
+  !insertmacro Journal "REPLACEMENT_STARTED"
+  ${If} $JournalBad == 1
+    StrCpy $R8 "Не удаётся записать состояние установки: $JournalWhy."
+    Call GiveUp
+  ${EndIf}
+  StrCpy $Began 1
   ClearErrors
   CreateDirectory "$INSTDIR\update-old"
   !insertmacro Tick
@@ -954,6 +1216,8 @@ Section "${APPNAME}" SecMain
     FileOpen $0 "$INSTDIR\update-old\had-old" w
     FileClose $0
   ${EndIf}
+  FileOpen $0 "$INSTDIR\update-old\kept" w
+  FileClose $0
   ${If} ${Errors}
     StrCpy $R8 "Не удаётся записать в папку установки."
     Call GiveUp
@@ -961,8 +1225,8 @@ Section "${APPNAME}" SecMain
   !insertmacro Tick
   !insertmacro SlotItems SlotPut
   ${If} $Bad != ""
-    StrCpy $R8 "Не удалось сохранить копию."
-    Call NoBackup
+    StrCpy $R8 "Не удалось положить копию на место: $Bad."
+    Call GiveUp
   ${EndIf}
   !insertmacro NewItems Aside
   !insertmacro OldItems Aside
@@ -990,6 +1254,7 @@ Section "${APPNAME}" SecMain
   ${EndIf}
   !insertmacro QA "late"
   ${If} $Bad == ""
+    !insertmacro Journal "REPLACEMENT_VERIFIED"
     StrCpy $RegDone 1
     ClearErrors
     WriteRegStr HKCU "Software\${APPKEY}" "InstallDir" "$INSTDIR"
@@ -1009,8 +1274,14 @@ Section "${APPNAME}" SecMain
   ${EndIf}
   !insertmacro Tick
   ${If} $Bad == ""
-    ; готово: одно переименование отделяет «можно вернуть» от «установлено»
     !insertmacro Move "$INSTDIR\update-old" "$INSTDIR\update-trash"
+  ${EndIf}
+  ${If} $Bad == ""
+    ; готово: эта запись отделяет «можно вернуть» от «установлено»
+    !insertmacro Journal "COMMITTED"
+    ${If} $JournalBad == 1
+      StrCpy $Bad "$JournalWhy"
+    ${EndIf}
   ${EndIf}
   ${If} $Bad != ""
     StrCpy $R8 "Файлы не удалось заменить: $Bad."
@@ -1026,6 +1297,9 @@ Section "${APPNAME}" SecMain
   ${If} $Broken == 1
     StrCpy $Slot "${DATA}\previous"
     Call SlotClean
+  ${EndIf}
+  ${IfNot} ${FileExists} "$INSTDIR\update-old"
+    Call JournalDrop
   ${EndIf}
   ; сборка 2.99.2 записывала автозапуск под неверным именем
   StrCpy $9 "{RUNNAME}"
@@ -1055,7 +1329,21 @@ Section "Автозапуск вместе с Windows" SecAutoStart
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${RUNNAME}" '"$INSTDIR\${EXE}" --background'
 SectionEnd
 
+; Второй установщик ждать нечего: он уходит с кодом 1, ничего не прочитав и не изменив
+!macro OnlyOne
+  System::Call 'kernel32::CreateMutexW(p 0, i 1, w "Local\${APPKEY}.setup") p .r0 ?e'
+  Pop $1
+  ${If} $1 == 183
+    SetErrorLevel 1
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Установка или удаление iLife уже идёт в другом окне. Дождитесь её окончания." /SD IDOK
+    Quit
+  ${EndIf}
+!macroend
+Function un.onInit
+  !insertmacro OnlyOne
+FunctionEnd
 Function .onInit
+  !insertmacro OnlyOne
   StrCpy $Repair 0
   ClearErrors
   ${GetOptions} $CMDLINE "/REPAIR" $0
@@ -1065,6 +1353,9 @@ Function .onInit
 !ifdef QA
   StrCpy $QaStep 0
   ${GetOptions} $CMDLINE "/QAkill=" $QaKill
+  ${GetOptions} $CMDLINE "/QAdrop=" $QaDrop
+  ${GetOptions} $CMDLINE "/QAjournal=" $QaJournal
+  ${GetOptions} $CMDLINE "/QAwalk=" $QaWalk
 !endif
   ; При обновлении сохраняем прежний выбор автозапуска.
   ReadRegStr $0 HKCU "Software\${APPKEY}" "InstallDir"
@@ -1076,6 +1367,11 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
+!macro UnWipe PATH
+  Push "${PATH}"
+  Call un.DropLinks
+  RMDir /r "${PATH}"
+!macroend
 Section "Uninstall"
   Call un.CloseApp
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${RUNNAME}"
@@ -1087,30 +1383,32 @@ Section "Uninstall"
   Delete "$INSTDIR\Microsoft.Web.WebView2.WinForms.dll"
   Delete "$INSTDIR\WebView2Loader.dll"
   Delete "$INSTDIR\icon.ico"
-  RMDir /r "$INSTDIR\site"
-  RMDir /r "$INSTDIR\update-new"
-  RMDir /r "$INSTDIR\update-old"
-  RMDir /r "$INSTDIR\update-trash"
+  !insertmacro UnWipe "$INSTDIR\site"
+  !insertmacro UnWipe "$INSTDIR\update-new"
+  !insertmacro UnWipe "$INSTDIR\update-old"
+  !insertmacro UnWipe "$INSTDIR\update-trash"
   Delete "$INSTDIR\update-broken"
+  Delete "${JOURNAL}"
+  Delete "${JOURNAL}.tmp"
 !ifdef TEST
   Delete "$INSTDIR\test.flag"
   Delete "$INSTDIR\ПРОЧТИ_ПЕРЕД_ЗАПУСКОМ.txt"
 !endif
-  RMDir /r "${DATA}\previous\program"
-  RMDir /r "${DATA}\previous\new"
+  !insertmacro UnWipe "${DATA}\previous\program"
+  !insertmacro UnWipe "${DATA}\previous\new"
   Delete "${DATA}\previous\program.sha256"
   Delete "${DATA}\previous\new.sha256"
   Delete "${DATA}\reinstall\program.sha256"
   Delete "${DATA}\reinstall\new.sha256"
-  RMDir /r "${DATA}\reinstall\program"
-  RMDir /r "${DATA}\reinstall\new"
+  !insertmacro UnWipe "${DATA}\reinstall\program"
+  !insertmacro UnWipe "${DATA}\reinstall\new"
 !ifdef TEST
   ; только у проверочной программы: её записи лежат отдельно от настоящих. Без ответа (тихое удаление) остаются на месте
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Удалить и записи проверочной iLife 3.0?$\r$\n$\r$\nЗаписи обычной iLife лежат в другой папке и не затрагиваются." /SD IDNO IDNO keepdata
   RMDir /r "$LOCALAPPDATA\iLife 3.0 Test"
   keepdata:
 !endif
-  RMDir /r "$INSTDIR\runtimes"
+  !insertmacro UnWipe "$INSTDIR\runtimes"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${REGKEY}"

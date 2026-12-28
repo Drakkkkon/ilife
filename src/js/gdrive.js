@@ -410,7 +410,7 @@ function gApplyKeys(k) {
 
 function gScalars() { return { author: authorName(), theme: settings.theme, font: settings.font, ideaProjects: typeof ideaProjectNames==='function'?ideaProjectNames():undefined, cats: typeof ideaCatsPublic === 'function' ? ideaCatsPublic() : undefined }; }   // cats — категории «Идей» (1.6.0)
 function gScalarsJson() { return JSON.stringify(gScalars()); }
-function gItemJson(item) { const rest = Object.assign({}, item); delete rest.updatedAt; return JSON.stringify(rest); }
+function gItemJson(item) { const { updatedAt, ...rest } = item; return JSON.stringify(rest); }
 function gAsList(v) { return Array.isArray(v) ? v.filter(i => i && i.id) : (v && typeof v === 'object' ? Object.values(v).filter(i => i && i.id) : []); }
 
 // Записям без времени изменения (дела и цены версии 1.0.0) ставим время создания/выполнения — чтобы слияние было честным
@@ -441,21 +441,22 @@ function gInitBaseline() {
 }
 // Вызывается из saveIdeas / saveTodos / saveSettings ДО записи в хранилище: ставит время изменения новым и
 // изменённым записям и «надгробия» удалённым.
+const gTouched = new Set();   // записи, которым gStamp поставил новое время или номер: см. financeCommit
 function gStamp() {
-    const meta = gMetaGet(); const now = Date.now(); let changed = false, revs = false;
-    const trashWas = JSON.stringify(trash);
+    gTouched.clear(); const meta = gMetaGet(); const now = Date.now(); let changed = false, revs = false;
+    const trashWas = JSON.stringify(trash), inTrash = new Set(trash.map(x => x.id));
     G_LISTS.forEach(l => {
         const prev = gBaseline[l.key], next = new Map(), list = l.get(), dels = meta.deleted[l.key];
         list.forEach(item => {
             if (!item) return;
-            if (!item.id) item.id = uid('x');
+            if (!item.id) { item.id = uid('x'); gTouched.add(item); }
             const id = String(item.id), json = gItemJson(item);
-            if (!prev.has(id) && l.key !== 'trash') trash = trash.filter(x => x.id !== 'tr_' + l.key + '_' + id);   // запись вернулась
+            if (!prev.has(id) && l.key !== 'trash' && inTrash.delete('tr_' + l.key + '_' + id)) trash = trash.filter(x => x.id !== 'tr_' + l.key + '_' + id);   // запись вернулась
             if (l.key === 'ideas' && prev.has(id) && prev.get(id) !== json && typeof ideaRevCapture === 'function' && ideaRevCapture(prev.get(id), item, now)) revs = true;   // 3.0: прежний текст — в историю
-            if (prev.get(id) !== json) { item.updatedAt = Math.max(now, (Number(item.updatedAt) || 0) + 1); changed = true; delete dels[id]; }
+            if (prev.get(id) !== json) { item.updatedAt = Math.max(now, (Number(item.updatedAt) || 0) + 1); gTouched.add(item); changed = true; delete dels[id]; }
             next.set(id, json);
         });
-        prev.forEach((was, id) => { if (!next.has(id)) { dels[id] = now; changed = true; trashPut(l.key, was); } });
+        prev.forEach((was, id) => { if (!next.has(id)) { dels[id] = now; changed = true; trashPut(l.key, was, inTrash); } });
         gBaseline[l.key] = next;
     });
     if (JSON.stringify(trash) !== trashWas) trashSave();

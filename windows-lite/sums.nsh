@@ -93,47 +93,181 @@ Function ShaOpen
   Pop $0
 FunctionEnd
 
-; $R0 — папка, $R1 — её имя в списке; строки идут в открытый $SumsFile
-Function SumsDir
-  Push $R2
-  Push $R3
-  Push $0
-  FindFirst $R2 $R3 "$R0\*.*"
-  ${DoWhile} $R3 != ""
-    ${If} $R3 != "."
-    ${AndIf} $R3 != ".."
-      ${If} ${FileExists} "$R0\$R3\*.*"
-        Push $R0
-        Push $R1
-        StrCpy $R0 "$R0\$R3"
-        StrCpy $R1 "$R1\$R3"
-        Call SumsDir
-        Pop $R1
-        Pop $R0
+; Путь на стеке → none (точно нет), dir, file или denied: есть или может быть, но Windows не даёт посмотреть. «Не вижу» и «нет» — разные вещи.
+Function PathKind
+  Exch $0
+  Push $1
+  StrLen $1 $0
+  ${If} $1 >= 259
+    StrCpy $0 "denied"      ; длиннее, чем умеют обычные функции Windows
+  ${Else}
+    System::Call 'kernel32::GetFileAttributesW(w r0) i .r1 ?e'
+    Pop $0
+    ${If} $1 == -1
+      ${If} $0 == 2
+      ${OrIf} $0 == 3
+        StrCpy $0 "none"
       ${Else}
-        Push "$R0\$R3"
-        Call FileSha
-        Pop $0
-        ${If} $0 == ""
-          StrCpy $Bad "не читается $R0\$R3"
-        ${EndIf}
-        FileWriteUTF16LE $SumsFile "$0 *$R1\$R3$\r$\n"
-        IntOp $SumsCount $SumsCount + 1
+        StrCpy $0 "denied"
+      ${EndIf}
+    ${Else}
+      IntOp $1 $1 & 0x10
+      StrCpy $0 "file"
+      ${If} $1 != 0
+        StrCpy $0 "dir"
       ${EndIf}
     ${EndIf}
-    ClearErrors
-    FindNext $R2 $R3
-    ${If} ${Errors}
-      ${Break}
-    ${EndIf}
-  ${Loop}
-  FindClose $R2
+  ${EndIf}
+  Pop $1
+  Exch $0
+FunctionEnd
+
+; Обход папки: $R0 — папка, $R1 — её имя в списке. $SumsMode: sum — строки в открытый $SumsFile, count — только число файлов в $SumsCount.
+; FindFirst и FindNext из NSIS не отличают конец списка от ошибки чтения, поэтому функции Windows вызываются прямо:
+; любое окончание, кроме «файлов больше нет», — отказ. Ссылки (symlink, junction) не обходятся: за ними чужая папка.
+Var SumsMode
+Function SumsDir
+  Push $R2      ; поиск
+  Push $R3      ; имя
+  Push $R4      ; WIN32_FIND_DATAW
+  Push $0
+  Push $1
+  Push $2
+  System::Alloc 592
+  Pop $R4
+  System::Call 'kernel32::FindFirstFileW(w "$R0\*", p R4) p .R2 ?e'
   Pop $0
+  ${If} $R2 == -1
+    StrCpy $Bad "не читается папка $R0 (ошибка Windows $0)"
+  ${Else}
+    ${Do}
+      System::Call '*$R4(i .r1, &v32, i .r2, i, &w260 .R3)'
+      ${If} $R3 != "."
+      ${AndIf} $R3 != ".."
+        IntOp $0 $1 & 0x400
+        ${If} $0 != 0
+          IntOp $0 $2 & 0x20000000     ; ссылка на другое место, а не сжатие или облачный файл
+        ${EndIf}
+        ${If} $0 != 0
+          StrCpy $Bad "внутри папки есть ссылка на другое место: $R0\$R3"
+        ${Else}
+          IntOp $0 $1 & 0x10
+          ${If} $0 != 0
+            Push $R0
+            Push $R1
+            StrCpy $R0 "$R0\$R3"
+            StrCpy $R1 "$R1\$R3"
+            Call SumsDir
+            Pop $R1
+            Pop $R0
+          ${Else}
+            ${If} $SumsMode != "count"
+              Push "$R0\$R3"
+              Call FileSha
+              Pop $0
+              ${If} $0 == ""
+                StrCpy $Bad "не читается $R0\$R3"
+              ${EndIf}
+              ClearErrors
+              FileWriteUTF16LE $SumsFile "$0 *$R1\$R3$\r$\n"
+              ${If} ${Errors}
+                StrCpy $Bad "не записан список сумм"
+              ${EndIf}
+            ${EndIf}
+            IntOp $SumsCount $SumsCount + 1
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+      System::Call 'kernel32::FindNextFileW(p R2, p R4) i .r1 ?e'
+      Pop $0
+!ifdef QA
+      IntOp $QaWalk $QaWalk - 1
+      ${If} $QaWalk == 0
+        StrCpy $1 0
+        StrCpy $0 1117
+      ${EndIf}
+!endif
+      ${If} $1 == 0
+        ${If} $0 != 18
+          StrCpy $Bad "чтение папки $R0 прервалось (ошибка Windows $0)"
+        ${EndIf}
+        ${Break}
+      ${EndIf}
+    ${Loop}
+    System::Call 'kernel32::FindClose(p R2)'
+  ${EndIf}
+  System::Free $R4
+  Pop $2
+  Pop $1
+  Pop $0
+  Pop $R4
   Pop $R3
   Pop $R2
 FunctionEnd
+; Снимает ссылки внутри папки (путь на стеке), чтобы RMDir /r не зашёл по ним в чужие папки. Сам путь может быть ссылкой: тогда снимается он.
+!macro DropLinksFn UN
+Function ${UN}DropLinks
+  Exch $R0
+  Push $R2
+  Push $R3
+  Push $R4
+  Push $0
+  Push $1
+  Push $2
+  System::Alloc 592
+  Pop $R4
+  System::Call 'kernel32::FindFirstFileW(w "$R0", p R4) p .R2'
+  ${If} $R2 != -1
+    System::Call 'kernel32::FindClose(p R2)'
+    System::Call '*$R4(i .r1, &v32, i .r2, i, &w260 .R3)'
+    IntOp $0 $1 & 0x400
+    ${If} $0 != 0
+      IntOp $0 $2 & 0x20000000
+    ${EndIf}
+    IntOp $1 $1 & 0x10
+    ${If} $0 != 0
+      ${If} $1 != 0
+        System::Call 'kernel32::RemoveDirectoryW(w R0)'
+      ${Else}
+        System::Call 'kernel32::DeleteFileW(w R0)'
+      ${EndIf}
+    ${ElseIf} $1 != 0
+      System::Call 'kernel32::FindFirstFileW(w "$R0\*", p R4) p .R2'
+      ${If} $R2 != -1
+        ${Do}
+          System::Call '*$R4(i .r1, &v32, i .r2, i, &w260 .R3)'
+          IntOp $0 $1 & 0x410          ; папка или ссылка; обычные файлы пропускаются
+          ${If} $0 != 0
+          ${AndIf} $R3 != "."
+          ${AndIf} $R3 != ".."
+            Push "$R0\$R3"
+            Call ${UN}DropLinks
+          ${EndIf}
+          System::Call 'kernel32::FindNextFileW(p R2, p R4) i .r1'
+          ${If} $1 == 0
+            ${Break}
+          ${EndIf}
+        ${Loop}
+        System::Call 'kernel32::FindClose(p R2)'
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  System::Free $R4
+  ClearErrors
+  Pop $2
+  Pop $1
+  Pop $0
+  Pop $R4
+  Pop $R3
+  Pop $R2
+  Pop $R0
+FunctionEnd
+!macroend
+!insertmacro DropLinksFn ""
+!insertmacro DropLinksFn "un."
 !macro SumsBegin FILE
   StrCpy $SumsCount 0
+  StrCpy $SumsMode "sum"
   ClearErrors
   FileOpen $SumsFile "${FILE}" w
   ${If} ${Errors}
@@ -142,10 +276,15 @@ FunctionEnd
   FileWriteUTF16LE /BOM $SumsFile "#sha256$\r$\n"
 !macroend
 !macro SumsAdd DIR NAME
-  ${If} ${FileExists} "${DIR}\*.*"
+  Push "${DIR}"
+  Call PathKind
+  Pop $R0
+  ${If} $R0 == "dir"
     StrCpy $R0 "${DIR}"
     StrCpy $R1 "${NAME}"
     Call SumsDir
+  ${ElseIf} $R0 != "none"
+    StrCpy $Bad "не читается ${DIR}"
   ${EndIf}
 !macroend
 !macro SumsEnd
@@ -240,9 +379,21 @@ FunctionEnd
   StrCpy $R2 "${PART}"
   StrCpy $R3 ${SKIP}
   Call CheckSums
-  !insertmacro Measure "${REAL}" $SizeA $CountA
-  ${If} $CountA == "нет"
-    StrCpy $CountA 0
+  ; сколько файлов на самом деле; непрочитанная папка — отказ, а не «файлов нет»
+  StrCpy $CountA 0
+  Push "${REAL}"
+  Call PathKind
+  Pop $R0
+  ${If} $R0 == "file"
+    StrCpy $CountA 1
+  ${ElseIf} $R0 == "dir"
+    StrCpy $SumsMode "count"
+    StrCpy $SumsCount 0
+    StrCpy $R0 "${REAL}"
+    Call SumsDir
+    StrCpy $CountA $SumsCount
+  ${ElseIf} $R0 == "denied"
+    StrCpy $Bad "не читается ${REAL}"
   ${EndIf}
   ${If} $CountA != $CheckN
     StrCpy $Bad "файлов $CountA, в списке $CheckN: ${REAL}"

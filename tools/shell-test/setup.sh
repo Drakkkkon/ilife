@@ -16,7 +16,7 @@ run reg delete "$R" /v iLifeDesktop /f >/dev/null; data=$(tree "$D/WebView2"); o
 echo '3. Повторная установка той же версии'; run "$NEW" /S; is 'код' $? 0; is 'прежней остаётся 2.23.2' "$(cat "$D/previous/version.txt")" 2.23.2; is 'записи целы' "$(tree "$D/WebView2")" "$data"
 recs() { (cd "$1" && find './Local Storage' ./IndexedDB -type f -exec sha256sum {} + | sort -k2 | sha256sum); }
 E="$D/WebView2/EBWebView/Default"
-left() { ls -d "$P"/update-* "$D"/previous/*new.sha256 "$D"/reinstall/*new.sha256 "$D"/previous/new "$D"/previous/data.new "$D"/previous/version.new "$D"/previous/*.old "$D"/previous/*.none "$D"/reinstall/new "$D"/reinstall/data.new "$D"/reinstall/version.new "$D"/reinstall/*.old "$D"/reinstall/*.none 2>/dev/null; }
+left() { ls -d "$D"/update-state* "$P"/update-* "$D"/previous/*new.sha256 "$D"/reinstall/*new.sha256 "$D"/previous/new "$D"/previous/data.new "$D"/previous/version.new "$D"/previous/*.old "$D"/previous/*.none "$D"/reinstall/new "$D"/reinstall/data.new "$D"/reinstall/version.new "$D"/reinstall/*.old "$D"/reinstall/*.none 2>/dev/null; }
 disk() { mkdir -p "$1"; mount -t tmpfs -o size=$2 tmpfs "$1" || echo 'СБОЙ: диск не создан'; }
 old_again() { rm -rf "$P" "$D/previous" "$D/reinstall"; run "$OLD" /S; echo чужое > "$P/my.txt"; mkdir -p "$D/previous/program" "$D/previous/data"; echo старее > "$D/previous/program/iLifeLite.exe"; echo 2.22.0 > "$D/previous/version.txt"; before=$(tree "$P"); prev=$(tree "$D/previous"); }
 # прежняя версия на месте целиком: файлы, номер в Windows, записи, старая копия в previous, никаких остатков
@@ -30,7 +30,7 @@ echo '5. Повреждённый установщик'
 half=$(mktemp); head -c 4000000 "$NEW" > "$half.exe"; before=$(tree "$P"); run "$half.exe" /S; c=$?; echo "     код $c"; is 'обрезанный установщик не проходит' "$([ $c -ne 0 ] && echo да)" да; is 'программа не изменилась' "$(tree "$P")" "$before"; rm -f "$half" "$half.exe"
 
 echo '6. Нехватка места (настоящий маленький диск)'
-old_again; cp -a "$P" "$W/keep"; disk "$P" 12m; cp -a "$W/keep/." "$P/"; run "$NEW" /S; c=$?; kept 'мало места, проверка до начала' 4
+old_again; cp -a "$P" "$W/keep"; disk "$P" 12m; cp -a "$W/keep/." "$P/"; run "$NEW" /S; c=$?; kept 'мало места, проверка до начала' 3
 [ -n "$QA" ] && { run "$QA" /S /QAnospace; c=$?; kept 'место кончилось при распаковке' 4; }
 umount "$P"; old_again; mkdir -p "$D/reinstall"
 rm -rf "$D/previous"; disk "$D/previous" 600k; prev=$(tree "$D/previous"); run "$NEW" /S; c=$?; kept 'нет места для копии программы' 3; umount "$D/previous"
@@ -39,7 +39,7 @@ run "$NEW" /S; is 'место освободилось: код' $? 0; is 'вер
 before=$(tree "$P"); prev=$(tree "$D/previous"); rm -rf "$D/reinstall"; disk "$D/reinstall" 20000k; run "$NEW" /S; c=$?; kept 'та же версия, нет места для копии записей' 3 3.0.0; umount "$D/reinstall"
 
 echo '7. Отказ записи и замены'
-old_again; disk "$P/update-new" 1m; mount -o remount,ro "$P/update-new"; run "$NEW" /S; c=$?; umount "$P/update-new"; rmdir "$P/update-new" 2>/dev/null; kept 'временная папка только для чтения' 4
+old_again; disk "$P/update-new" 1m; mount -o remount,ro "$P/update-new"; run "$NEW" /S; c=$?; umount "$P/update-new"; rmdir "$P/update-new" 2>/dev/null; kept 'временная папка только для чтения' 3
 old_again; (trap '' XFSZ; ulimit -f 3000; run "$NEW" /S); c=$?; kept 'отказ записи большого файла' 4
 old_again; cp -a "$P/runtimes" "$W/rt"; disk "$P/runtimes" 2m; cp -a "$W/rt/." "$P/runtimes/"; run "$NEW" /S; c=$?; kept 'папку программы нельзя отодвинуть' 4; umount "$P/runtimes"
 

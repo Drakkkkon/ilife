@@ -42,8 +42,10 @@ const part = async (n, f) => { say('\n' + n); try { await f(); } catch (e) { bad
     say('      внутри ' + await js("const n=Date.now();for(let i=0;i<40;i++)ideas.push({id:'pa'+i,text:'Вымышленная идея '+i,tags:[],createdAt:n+i,updatedAt:n+i,author:'Проверка',files:[],track:null});saveIdeas();for(let i=0;i<60;i++)extra.push({id:'pt'+i,kind:'finance_tx',type:'expense',date:'2026-12-01',time:'',amountMinor:1000+i,currency:'KZT',category:'Еда',note:'вымышленная',createdAt:n,updatedAt:n});LS.set('extra',extra);localStorage.setItem('proverka_metka','цел');if(typeof ILStore!=='undefined'&&ILStore.flush)await ILStore.flush();await new Promise(r=>setTimeout(r,2500));return APP_VERSION"));
   });
   await part('2. Обновление поверх', async () => {
+    const info = () => { const d = ash('dumpsys package ' + PKG); return { sig: (d.match(/signatures=PackageSignatures\{[^\n]*?\[([^\]]+)\]/) || [])[1], perm: [...new Set([...d.matchAll(/(android\.permission\.\w+): granted=true/g)].map(m => m[1]))].sort(), first: (d.match(/firstInstallTime=([^\n]+)/) || [])[1], uid: (d.match(/(?:userId|appId)=(\d+)/) || [])[1] }; }, was = info();
     A(/INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match/i.test(install('other.apk')), 'APK с чужим ключом Android отклоняет, записи не трогает');
     A(/Success/.test(install('new.apk')) && ver() === '30000', '3.0.0 встала поверх без удаления', ver()); await whole('после обновления', /^3\.0\.0$/); shot('telefon_3.0.0');
+    const now = info(); A(now.sig && now.sig === was.sig && now.uid === was.uid && now.first === was.first, 'то же приложение: имя ' + PKG + ', сертификат, номер пользователя и дата первой установки'); A(was.perm.every(p => now.perm.includes(p)), 'разрешения сохранились', was.perm.length + ' → ' + now.perm.length);
     A(/Success/.test(install('new.apk')), 'повторная установка 3.0.0'); await whole('после повторной установки', /^3\.0\.0$/);
   });
   await part('3. Напоминание при закрытом приложении', async () => {
@@ -70,6 +72,13 @@ const part = async (n, f) => { say('\n' + n); try { await f(); } catch (e) { bad
     }
     ash('wm size reset'); ash('wm density reset'); ash('settings put system user_rotation 0');
   });
+  await part('6а. Темы, крупный шрифт, поворот, выгрузка из памяти', async () => {
+    const over = "const fr=()=>new Promise(r=>setTimeout(r,120)),o=[];for(const t of ['today','day-card','ideas','finance','fin-overview','fin-subs','med-mood','project-hub','work','settings'])if(document.getElementById(t)){showTab(t);await fr();if(document.documentElement.scrollWidth>innerWidth+1)o.push(t)}showTab('today');await fr();return o.join()";
+    for (const [n, cmd, back] of [['ночная тема системы', 'cmd uimode night yes', 'cmd uimode night no'], ['системный шрифт 1,3', 'settings put system font_scale 1.3', 'settings put system font_scale 1.0'], ['системный шрифт 1,5', 'settings put system font_scale 1.5', 'settings put system font_scale 1.0']]) { ash(cmd); await sleep(2500); start(); await page(); const o = await js(over); A(!o, n + ': страницы не вылезают за экран', o || 'да'); shot('vid_' + n.replace(/[^а-я0-9]+/gi, '_')); ash(back); }
+    await sleep(1500); start(); await page(); await js("imSave([{id:'pov1',kind:'finance_tx',type:'expense',date:todayKey(),time:'',amountMinor:777,currency:'KZT',category:'Еда',note:'до поворота'}])");
+    for (const r of [1, 0, 3, 0]) { ash('settings put system user_rotation ' + r); await sleep(1500); } await page(); A(await js("return extra.filter(x=>x.id==='pov1').length") === 1, 'четыре поворота: запись одна, на месте'); await sleep(2500);
+    ash('input keyevent HOME'); await sleep(1500); for (let i = 0; i < 10 && ash('pidof ' + PKG); i++) { ash('am kill ' + PKG); await sleep(1500); } A(!ash('pidof ' + PKG), 'приложение выгружено из памяти'); await whole('после выгрузки', /^3\.0\.0$/); A(await js("return extra.filter(x=>x.id==='pov1').length") === 1, 'последняя запись после выгрузки на месте');
+  });
   await part('7. Запуск и память', async () => {
     const t = [], full = [], m = [];
     for (let i = 0; i < 5; i++) { ash('am force-stop ' + PKG); await sleep(1500); const a = Date.now(), r = start(); t.push(+(r.match(/TotalTime: (\d+)/) || [])[1]); await page(); full.push(Date.now() - a); await sleep(6000); m.push(Math.round(+(ash('dumpsys meminfo ' + PKG).match(/TOTAL(?: PSS)?:?\s+(\d+)/) || [])[1] / 1024)); }
@@ -78,6 +87,9 @@ const part = async (n, f) => { say('\n' + n); try { await f(); } catch (e) { bad
   await part('8. Возврат на 2.23.5 (сборка 30010)', async () => {
     A(/Success/.test(install('back.apk')) && ver() === '30010', 'возвратный APK встал поверх 3.0.0', ver()); await whole('после возврата', /^2\.23\.5/);
     A(/DOWNGRADE/i.test(install('new.apk')), '3.0.0 (30000) поверх 30010 Android не ставит: следующий номер должен быть больше');
+  });
+  if (fs.existsSync(path.join(dir, 'next.apk'))) await part('9. Следующая полноценная версия поверх возврата', async () => {
+    A(/Success/.test(install('next.apk')) && ver() === '30100', 'сборка 30100 встала поверх возвратной 30010', ver()); await whole('после следующей версии', /^3\.0\.0$/); A(await js("return extra.filter(x=>x.id==='pov1').length") === 1, 'запись, сделанная в 3.0.0, пережила возврат и новое обновление');
   });
   say('\n' + (bad ? 'Не прошло: ' + bad : 'Всё прошло')); fs.writeFileSync(path.join(out, 'Otchet_Android_API' + sdk + '.txt'), log.join('\n') + '\n'); process.exit();
 })();

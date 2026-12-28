@@ -71,7 +71,7 @@ $new = Join-Path $Work 'iLife_Desktop_Setup_v3.0.0.exe'; $old = Join-Path $Work 
 $dir = Join-Path $env:LOCALAPPDATA 'Programs\iLife Lite'; $data = Join-Path $env:LOCALAPPDATA 'iLife Lite'; $exe = Join-Path $dir 'iLifeLite.exe'; $web = Join-Path $data 'WebView2'; $rec = Join-Path $web 'EBWebView\Default'; $prev = Join-Path $data 'previous'; $re = Join-Path $data 'reinstall'; $ini = Join-Path $data 'update-diagnostics.ini'
 function Ver { if (Test-Path $key) { (Get-ItemProperty $key).DisplayVersion } else { '' } }
 function Records { (Tree (Join-Path $rec 'Local Storage')) + (Tree (Join-Path $rec 'IndexedDB')) }
-function Leftovers { @(Get-ChildItem $dir -Filter 'update-*' -Force -ErrorAction SilentlyContinue) + @(foreach ($s in $prev, $re) { Get-ChildItem $s -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '(^new|\.new|\.old$|\.none$)' } }) | Where-Object { $_ } }
+function Leftovers { @(Get-ChildItem $data -Filter 'update-state*' -Force -ErrorAction SilentlyContinue) + @(Get-ChildItem $dir -Filter 'update-*' -Force -ErrorAction SilentlyContinue) + @(foreach ($s in $prev, $re) { Get-ChildItem $s -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '(^new|\.new|\.old$|\.none$)' } }) | Where-Object { $_ } }
 function Sums($slot, $part) { $f = Join-Path $slot "$part.sha256"; if (-not (Test-Path $f)) { return 'нет списка' }; $n = 0; $end = ''; foreach ($l in [IO.File]::ReadAllLines($f, [Text.Encoding]::Unicode)) { if ($l -match '^#end (\d+)') { $end = $Matches[1] } elseif ($l -match '^([0-9a-f]{64}) \*(.+)$') { $n++; if ((FileSum (Join-Path $slot $Matches[2])) -ne $Matches[1]) { return "не совпал $($Matches[2])" } } }; $have = @(Get-ChildItem (Join-Path $slot $part) -Recurse -File -Force).Count; if ("$n" -ne $end -or $n -ne $have) { return "в списке $n, в конце $end, файлов $have" }; 'сошлось' }
 function Diag($k) { if (Test-Path $ini) { foreach ($l in [IO.File]::ReadAllLines($ini, [Text.Encoding]::Unicode)) { if ($l -match "^$k=(.*)$") { return $Matches[1] } } }; '' }
 function Snap { $script:s = @{ prog = Tree $dir; ver = Ver; rec = Records; prev = Tree $prev } }
@@ -136,7 +136,7 @@ Part '7. Порча с сохранением размера' {
 
 Part '8. Нехватка места на настоящем маленьком диске' {
   if (-not $Small) { Say '      пропущено: диск не создан'; return }; $q = "${Small}:\iLife Lite"; [void](Setup $old "/S /D=$q"); Check '2.23.2 на маленьком диске' (Test-Path "$q\iLifeLite.exe"); $free = (Get-PSDrive $Small).Free; $f = [IO.File]::Create("${Small}:\filler.bin"); $f.SetLength([math]::Max(1, $free - 9MB)); $f.Dispose(); $b = Tree $q; $r = Records
-  Check 'мало места, проверка до начала: код 4' (($c = Setup $new "/S /D=$q") -eq 4 -and (Tree $q) -eq $b) "код $c"; Check 'место кончилось посреди распаковки: код 4, программа цела' (($c = Setup $qa "/S /QAnospace /D=$q") -eq 4 -and (Tree $q) -eq $b) "код $c"; Check 'записи не изменились' ((Records) -eq $r)
+  Check 'мало места, проверка до начала: код 3' (($c = Setup $new "/S /D=$q") -eq 3 -and (Tree $q) -eq $b) "код $c"; Check 'место кончилось посреди распаковки: код 4, программа цела' (($c = Setup $qa "/S /QAnospace /D=$q") -eq 4 -and (Tree $q) -eq $b) "код $c"; Check 'записи не изменились' ((Records) -eq $r)
   Remove-Item "${Small}:\filler.bin"; [void](Setup (Join-Path $q 'Uninstall.exe') "/S _?=$q"); Remove-Item $q -Recurse -Force -ErrorAction SilentlyContinue
 }
 
@@ -152,6 +152,49 @@ Part '9. Обрыв установки: процесс исчезает без �
     $n += $KillStep; if ($n -gt 400) { break }
   }
   Check "обрывов проверено $steps, последний шаг $n; после каждого — и установка, и возврат" (-not $bad -and $steps -gt 5) ($bad -join '; '); Reset
+}
+
+Part '9а. Аварии: пропажа служебных файлов, запрет чтения, ссылки, два установщика' {
+  $keep = Join-Path $env:TEMP 'keep'; if (-not (Test-Path "$keep\P")) { throw 'нет эталона из части 9' }; $jr = Join-Path $data 'update-state'; $dropped = Join-Path $env:LOCALAPPDATA 'qa-dropped'
+  # эталон записей: после каждого сценария они обязаны совпасть побайтно
+  function Start-Over { Get-ChildItem $rec -Recurse -Force -Directory -ErrorAction SilentlyContinue | Out-Null; Remove-Item $dir, $prev, $re, $ini, $jr, "$jr.tmp", $dropped -Recurse -Force -ErrorAction SilentlyContinue; Copy-Item "$keep\P" $dir -Recurse; Copy-Item "$keep\V" $prev -Recurse; Set-ItemProperty $key DisplayVersion '2.23.2' }
+  # правда ли то, что сказал установщик. Возвращает пустую строку или описание лжи
+  function Lie($code, [switch]$Done) {
+    $e = @(); if ((Records) -ne $s.rec) { $e += 'ЗАПИСИ ИЗМЕНИЛИСЬ' }; $p = Tree $dir '^(Uninstall\.exe|update-.*|had-old|kept|placing)$'; $isNew = $p -eq $script:freshAll; $isOld = (Tree $dir) -eq $s.prog; $v = Ver
+    if ($code -eq 0) { if (-not $isNew -or $v -ne '3.0.0') { $e += "код 0, а на диске не 3.0.0 (номер $v)" } }
+    elseif ($code -in 3, 4) { if (-not ($isOld -and $v -eq '2.23.2') -and -not ($Done -and $isNew -and $v -eq '3.0.0')) { $e += "код ${code} «прежняя на месте», а она изменена (номер $v)" } }
+    elseif ($code -eq 5) { if ($isOld -and $v -eq '2.23.2') { $e += 'лишний код 5: прежняя цела' }; if ((Diag 'code') -ne '5') { $e += 'код 5 без диагностики' } }
+    else { $e += "код $code" }; $e -join ', '
+  }
+  Start-Over; [void](Setup $new '/S'); $script:freshAll = Tree $dir '^(Uninstall\.exe|update-.*|had-old|kept|placing)$'
+  $bad = @(); $n = 1; $k = 0; while ($n -lt 400) { Start-Over; $c = Setup $qa "/S /QAdrop=$n"; $l = Lie $c; if ($l) { $bad += "шаг ${n}: $l" }; $k++; if (-not (Test-Path $dropped)) { break }; $n += $KillStep }; Check "update-old пропадает во время установки: $k шагов, ни одного ложного сообщения" (-not $bad -and $k -gt 5) ($bad -join '; ')
+  foreach ($w in @('пропала update-old', { Remove-Item "$dir\update-old" -Recurse -Force -ErrorAction SilentlyContinue }), @('пропали update-old и состояние', { Remove-Item "$dir\update-old", $jr -Recurse -Force -ErrorAction SilentlyContinue }), @('состояние испорчено', { if (Test-Path $jr) { $b = [IO.File]::ReadAllBytes($jr); $b[60] = $b[60] -bxor 1; [IO.File]::WriteAllBytes($jr, $b) } })) {
+    $bad = @(); $n = 1; $k = 0; while ($n -lt 400) { Start-Over; if ((Setup $qa "/S /QAkill=$n") -ne 99) { break }; & $w[1]; $k++; $l = Lie (Setup $qa '/S /QAlate') -Done; if ($l) { $bad += "шаг ${n}, отказ: $l" }; $c = Setup $new '/S'; $l = Lie $c -Done; if ($l -or $c -ne 0) { $bad += "шаг ${n}, установка: код $c $l" }; $n += 3 * $KillStep }
+    Check "обрыв, затем $($w[0]): $k обрывов, сообщения верны, повторный запуск ставит 3.0.0" (-not $bad -and $k -gt 2) ($bad -join '; ')
+  }
+  foreach ($j in 'PREPARING', 'REPLACEMENT_STARTED', 'COMMITTED') { Start-Over; $c = Setup $qa "/S /QAjournal=$j"; $l = Lie $c; Check "состояние $j записать нельзя: замена не остаётся незаконченной" (-not $l -and $c -in 3, 4) "код $c $l" }
+  # запрет чтения: непрочитанная папка — не «записей нет»
+  $db = Join-Path $rec 'IndexedDB'; $ls = Join-Path $rec 'Local Storage'; $sub = (Get-ChildItem $db -Directory | Select-Object -First 1).FullName
+  foreach ($x in @('папка IndexedDB не читается', $db), @('папка Local Storage не читается', $ls), @('вложенная папка IndexedDB не читается', $sub), @('вложенная папка программы не читается', "$dir\runtimes")) { Start-Over; icacls $x[1] /deny "${env:USERNAME}:(RD)" | Out-Null; try { $c = Setup $new '/S'; $d = Diag 'detail'; $r = Diag 'records' } finally { icacls $x[1] /remove:d $env:USERNAME | Out-Null }; $l = Lie $c; Check "$($x[0]): код 3, обновление не начато" ($c -eq 3 -and -not $l -and ($x[1] -like "$dir*" -or $r -ne 'verified')) "код $c, $d $l" }
+  $bad = @(); $k = 0; foreach ($n in 2, 9, 40, 80, 120) { Start-Over; $c = Setup $qa "/S /QAwalk=$n"; $l = Lie $c; if ($l -or ($c -eq 0 -and (Sums $prev 'program') -ne 'сошлось')) { $bad += "запись ${n}: код $c $l" }; if ($c -ne 0) { $k++ } }; Check "чтение папки прервано ошибкой диска посреди обхода: неполная копия не принята ни разу, отказов $k" (-not $bad -and $k -gt 0) ($bad -join '; ')
+  # junction: чужая папка за ссылкой не копируется и не удаляется
+  $alien = Join-Path $env:TEMP 'chuzhaya'; New-Item "$alien\вложенная" -ItemType Directory -Force | Out-Null; Set-Content "$alien\вложенная\важное.txt" 'чужие данные'; $as = Tree $alien
+  Start-Over; cmd /c mklink /J "$dir\ссылка" "$alien" | Out-Null; $c = Setup $new '/S'; $d = Diag 'detail'; [IO.Directory]::Delete("$dir\ссылка"); $l = Lie $c; Check 'ссылка внутри папки программы: код 3, причина названа' ($c -eq 3 -and -not $l -and $d -match 'ссылка') "код $c, $d $l"; Check 'чужая папка цела' ((Tree $alien) -eq $as)
+  Start-Over; New-Item "$dir\update-new" -ItemType Directory | Out-Null; cmd /c mklink /J "$dir\update-new\ссылка" "$alien" | Out-Null; cmd /c mklink /J "$dir\update-trash" "$alien" | Out-Null; $c = Setup $new '/S'; $l = Lie $c; Check 'ссылки в служебных папках: установка идёт, чужая папка цела' ($c -eq 0 -and -not $l -and (Tree $alien) -eq $as) "код $c $l"
+  cmd /c mklink /J "$dir\site\ссылка" "$alien" | Out-Null; [void](Setup (Join-Path $dir 'Uninstall.exe') "/S _?=$dir"); Check 'удаление программы не заходит по ссылке' ((Tree $alien) -eq $as)
+  # длинный путь, пробелы, кириллица, пустой файл
+  Start-Over; $lp = Join-Path $db ('папка с пробелом ' + ('д' * 40)); New-Item $lp -ItemType Directory -Force | Out-Null; [IO.File]::WriteAllText("$lp\пустой файл.log", ''); [IO.File]::WriteAllText("$lp\данные №1.log", 'x'); $r0 = Records; $c = Setup $new '/S'; Check 'кириллица, пробелы, пустой файл: копия полная' ($c -eq 0 -and (Records) -eq $r0 -and (Sums $prev 'data') -eq 'сошлось' -and (Test-Path "$prev\data\IndexedDB\$(Split-Path $lp -Leaf)\пустой файл.log")) "код $c"; Remove-Item $lp -Recurse -Force
+  # номер в реестре не тот, что в файле
+  foreach ($v in '9.9.9', '3.0.0') { Start-Over; Set-ItemProperty $key DisplayVersion $v; $c = Setup $qa '/S /QAlate'; $l = Lie $c; Check "в реестре $v, а файл 2.23.2: после отказа номер верный" ($c -eq 4 -and -not $l) "код $c, номер $(Ver) $l" }
+  # два установщика сразу
+  $bad = @(); foreach ($ms in 0, 400, 1500) { Start-Over; $a = Start-Process $new '/S' -PassThru; $h = $a.Handle; Start-Sleep -Milliseconds $ms; $c2 = Setup $new '/S'; [void]$a.WaitForExit(240000); $codes = @($a.ExitCode, $c2) | Sort-Object; $l = Lie $codes[0]; if ($l -or "$codes" -notin '0 1', '0 0' -or (Leftovers)) { $bad += "пауза ${ms}: коды $codes $l" } }; Check 'два установщика сразу: второй уходит с кодом 1, итог целый' (-not $bad) ($bad -join '; ')
+  # программу открывают посреди обновления
+  $bad = @(); $seen = @(); foreach ($ms in 300, 900, 1600, 2400) { Start-Over; $a = Start-Process $new '/S' -PassThru; $h = $a.Handle; Start-Sleep -Milliseconds $ms; try { Start-Process $exe -ErrorAction Stop } catch { }; [void]$a.WaitForExit(240000); $c = $a.ExitCode; Start-Sleep 2; AppStop $exe -Hard; Get-Process msedgewebview2, iLifeLite -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" } | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1; $seen += $c; $p = Tree $dir '^(Uninstall\.exe|update-.*|had-old|kept|placing)$'; if (-not (($c -eq 0 -and $p -eq $freshAll -and (Ver) -eq '3.0.0') -or ($c -in 2, 3, 4 -and (Tree $dir) -eq $s.prog -and (Ver) -eq '2.23.2'))) { $bad += "через ${ms} мс: код $c, номер $(Ver)" } }; Check "программу открыли во время обновления: сообщения верны (коды $($seen -join ', '))" (-not $bad) ($bad -join '; ')
+  Whole 'после всех аварий' '*'
+  # эту iLife только что открывали: записи менялись самой программой, дальше сравнивать не с чем
+  $bad = @(); $r1 = Records; $n = 1; $k = 0; Start-Over; [void](Setup $qa '/S /QAlate /QAbadboth'); Remove-Item "$keep\5" -Recurse -Force -ErrorAction SilentlyContinue; New-Item "$keep\5" -ItemType Directory | Out-Null; Copy-Item $dir "$keep\5\P" -Recurse; Copy-Item $prev "$keep\5\V" -Recurse; Copy-Item $ini, $jr "$keep\5"
+  while ($n -lt 400) { Remove-Item $dir, $prev, $re, $ini, $jr -Recurse -Force -ErrorAction SilentlyContinue; Copy-Item "$keep\5\P" $dir -Recurse; Copy-Item "$keep\5\V" $prev -Recurse; Copy-Item "$keep\5\update-diagnostics.ini", "$keep\5\update-state" $data; Set-ItemProperty $key DisplayVersion '2.23.2'; if ((Setup $qa "/S /REPAIR /QAkill=$n") -ne 99) { break }; $k++; $c = Setup $new '/S'; if ($c -eq 5) { $c = Setup $new '/S /REPAIR' }; if ($c -ne 0 -or (Tree $dir '^(Uninstall\.exe|update-.*|had-old|kept|placing)$') -ne $freshAll -or (Records) -ne $r1) { $bad += "шаг ${n}: код $c" }; $n += 4 * $KillStep }; Check "починка прервана ($k шагов): повторная починка доводит до конца, записи целы" (-not $bad -and $k -gt 1) ($bad -join '; ')
+  Start-Over; Remove-Item $alien -Recurse -Force
 }
 
 Part '10. Память, процессор, запуск, 100 000 операций' {

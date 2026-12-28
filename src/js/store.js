@@ -36,25 +36,29 @@ const ILStore = (function () {
         }));
     }
     // Что остаётся в localStorage, а что переезжает
-    function split(list) {
-        const json = list.map(x => JSON.stringify(x)); let total = json.reduce((n, s) => n + (s ? s.length + 1 : 0), 0);
+    // memo — результат предыдущей записи того же списка внутри одного действия (financeCommit): строки, которые с тех пор не трогали, заново не собираются
+    function split(list, memo, touched) {
+        const same = i => memo && memo.items && memo.items[i] === list[i] && list[i] && !touched.has(list[i]);
+        const json = list.map((x, i) => same(i) ? memo.json[i] : JSON.stringify(x)); let total = json.reduce((n, s) => n + (s ? s.length + 1 : 0), 0);
         const cold = [];
         if (total > LIMIT) {
-            const order = list.map((x, i) => i).filter(i => movable(list[i])).sort((a, b) => String(list[a].date).localeCompare(String(list[b].date)));
+            // даты вида 2026-12-28 сравниваются как строки: localeCompare даёт тот же порядок, но на 100 000 операций в десятки раз медленнее
+            const key = list.map(x => x ? String(x.date) : ''), order = list.map((x, i) => i).filter(i => movable(list[i])).sort((a, b) => key[a] < key[b] ? -1 : key[a] > key[b] ? 1 : 0);
             for (const i of order) { if (total <= LIMIT) break; cold.push(i); total -= json[i].length + 1; }
         }
-        return { json, cold };
+        return { json, cold, same };
     }
     function writeMark() { const m = { n: known.size, del: [...dels] }; if (m.n || m.del.length) rawSet.call(LS, 'extra_cold', m); else LS.del('extra_cold'); }
-    function setExtra(list) {
+    function setExtra(list, memo, touched) {
         if (!Array.isArray(list)) return rawSet.call(LS, 'extra', list);
-        last = list; const my = ++gen, { json, cold } = split(list), coldSet = new Set(cold), put = [], hot = [], alive = new Set();
+        last = list; const my = ++gen, { json, cold, same } = split(list, memo, touched || new Set()), hashes = new Array(list.length), coldSet = new Set(cold), put = [], hot = [], alive = new Set();
         for (let i = 0; i < list.length; i++) {
             if (!list[i]) continue;
             if (!coldSet.has(i)) { hot.push(json[i]); continue; }
-            const id = String(list[i].id), h = hash(json[i]); alive.add(id);
+            const id = String(list[i].id), h = hashes[i] = same(i) && memo.hashes[i] || hash(json[i]); alive.add(id);
             if (known.get(id) !== h) { put.push([id, h, list[i]]); hot.push(json[i]); }   // ещё не подтверждена — держим и здесь
         }
+        if (memo) { memo.items = list.slice(); memo.json = json; memo.hashes = hashes; }
         // до загрузки старой части удалять из неё нельзя: мы ещё не знаем, что в ней есть
         const gone = hydrated ? [...known.keys()].filter(id => !alive.has(id)) : [];
         const ids = gone.length ? new Set(list.map(x => x && String(x.id))) : null;
@@ -105,7 +109,7 @@ const ILStore = (function () {
         return want.every(x => have.get(String(x.id)) === JSON.stringify(x)) && new Set(want.map(x => String(x.id))).size === have.size;
     }
     const flush = async () => { let c; do { c = chain; await c; } while (c !== chain); };
-    return { hydrate, flush, verify, tx, split, info: () => ({ cold: known.size, failed, limit: LIMIT }) };
+    return { hydrate, flush, verify, tx, split, set: setExtra, info: () => ({ cold: known.size, failed, limit: LIMIT }) };
 })();
 
 // ---------- Резервные копии: общий формат, контрольная сумма, шифрование ----------

@@ -193,7 +193,7 @@ function wkTaskSheet(task, preset) {
         '<div id="wt-once"><label class="field-label" for="wt-date">День</label><input type="date" id="wt-date" value="' + esc(t.date || day) + '"></div>' +
         '<div class="med-row2" id="wt-range"><div><label class="field-label" for="wt-from">С</label><input type="date" id="wt-from" value="' + esc(t.from || day) + '"></div><div><label class="field-label" for="wt-to">По (необязательно)</label><input type="date" id="wt-to" value="' + esc(t.mode === 'once' ? '' : (t.to || '')) + '"></div></div>' +
         (rates.length ? '<label class="field-label" for="wt-rate">Расценка (необязательно)</label><select id="wt-rate"><option value="">— без расценки —</option>' + rates.map(r => '<option value="' + esc(r.id) + '"' + (r.id === t.rateId ? ' selected' : '') + '>' + esc(r.name) + ' · ' + wkMoney(r.price) + ' за ' + esc(wkRateLabel(r)) + '</option>').join('') + '</select>' : '') +
-        '<label class="field-label" for="wt-note">Заметка</label><input type="text" id="wt-note" maxlength="160" value="' + esc(t.note || '') + '">' +
+        '<label class="field-label" for="wt-note">Заметка</label><textarea id="wt-note" rows="2" maxlength="2000">' + esc(t.note || '') + '</textarea>' +
         '<label class="opt-row" style="margin-top:0.5rem"><span style="flex:1"><b>Напоминать</b><span class="sub">уведомление во время дела</span></span><input type="checkbox" class="switch" id="wt-notify"' + (t.notify !== false ? ' checked' : '') + '></label>';
     const tBox = $('#wt-times', node);
     const pull = () => { times = $$('input[type="time"]', tBox).map(i => i.value); };

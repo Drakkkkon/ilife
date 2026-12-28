@@ -164,8 +164,9 @@ if (!Array.isArray(trash)) trash = [];
 const TRASH_NAMES = { ideas: 'Идея', todos: 'Покупка', movies: 'Кино', scripts: 'Сценарий', dnd: 'Игра ДНД', meds: 'Лекарства', diary: 'Дневник', dayplan: 'Мой день', extra: 'Привычки и даты' };
 const TRASH_KINDS = { food: 'Питание', wellness: 'Самочувствие', wellness_param: 'Параметр самочувствия', med_stock: 'Остаток лекарства', book: 'Книга', finance_tx: 'Операция iMoney', fin_product: 'Товар', fin_sub: 'Подписка', fin_account: 'Счёт', fin_budget: 'Бюджет', fin_goal: 'Цель', fin_save: 'Накопление', fin_cat: 'Категория', project: 'Проект', daycard: 'Карточка дня' };
 function trashSave() { LS.set('trash', trash); }
-// Вызывается из gStamp, когда запись пропала из списка (js/gdrive.js)
-function trashPut(list, json) {
+// Вызывается из gStamp, когда запись пропала из списка (js/gdrive.js). Сохраняет корзину сам gStamp, один раз: раньше она записывалась
+// на каждую запись, и удаление или замена копией 10 000 записей останавливали страницу. have — номера, которые уже лежат в корзине.
+function trashPut(list, json, have) {
     if (!TRASH_NAMES[list]) return;
     const item = JSON.parse(json);
     if (list === 'todos' && wkById('wtm_' + item.id)) return;   // перенос в «Мой день», а не удаление
@@ -173,9 +174,8 @@ function trashPut(list, json) {
     if (list === 'extra' && ['idea_rev', 'link', 'mappos', 'folder_gone', 'med_skip'].includes(item.kind)) return;   // служебные записи 3.0: корзина не нужна
     if (list === 'extra' && item.kind === 'mark' && extra.some(x => x.id === item.habit)) return;   // просто сняли отметку
     const id = 'tr_' + list + '_' + item.id;
-    trash = trash.filter(x => x.id !== id);
-    trash.push({ id, list, item, at: Date.now() });
-    trashSave();
+    if (have.has(id)) trash = trash.filter(x => x.id !== id);
+    have.add(id); trash.push({ id, list, item, at: Date.now() });
 }
 function trashList(key) { const l = G_LISTS.find(x => x.key === key); return l ? l.get() : null; }
 function trashRefs() {

@@ -10,7 +10,7 @@ is() { if [ "$2" = "$3" ]; then ok=$((ok+1)); else bad=$((bad+1)); echo "СБО�
 run wineboot -i; U="$W/p/drive_c/users/$(ls "$W/p/drive_c/users" | grep -v Public | head -1)"; L="$U/AppData/Local"; P="$L/Programs/iLife Lite"; D="$L/iLife Lite"; K='HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\kz.drakkkkon.ilifelite'; E="$D/WebView2/EBWebView/Default"
 tree() { [ -d "$1" ] || return; (cd "$1" && find . -type f ! -name Uninstall.exe -exec sha256sum {} + | sort -k2 | sha256sum | cut -c1-16); }
 ver() { run reg query "$K" /v DisplayVersion | tr -d '\r' | sed -n 's/.*REG_SZ *//p'; }
-left() { ls -d "$P"/update-* "$D"/{previous,reinstall}/{new,data.new,version.new,new.sha256,data.new.sha256,*.old,*.none} "$D/update-diagnostics.ini" 2>/dev/null; }
+left() { ls -d "$D"/update-state* "$P"/update-* "$D"/{previous,reinstall}/{new,data.new,version.new,new.sha256,data.new.sha256,*.old,*.none} "$D/update-diagnostics.ini" 2>/dev/null; }
 mkdir -p "$E/Local Storage/leveldb" "$E/IndexedDB/a.leveldb"; head -c 300000 /dev/urandom > "$E/Local Storage/leveldb/000003.log"; head -c 900000 /dev/urandom > "$E/IndexedDB/a.leveldb/000005.ldb"
 FIRST=$OLD; WAS=2.23.2; [ $MODE = same ] && { FIRST=$NEW; WAS=3.0.0; }
 if [ $MODE != clean ]; then run "$FIRST" /S; echo чужое > "$P/мой файл.txt"; mkdir -p "$D/previous/program" "$D/previous/data"; echo старее > "$D/previous/program/iLifeLite.exe"; echo 2.22.0 > "$D/previous/version.txt"; rm -rf "$D/reinstall"; else run "$NEW" /S; run "$P/Uninstall.exe" /S _?="C:\\users\\$(basename "$U")\\AppData\\Local\\Programs\\iLife Lite"; rm -rf "$P" "$D/previous" "$D/reinstall"; WAS=; fi

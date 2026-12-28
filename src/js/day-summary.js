@@ -56,11 +56,7 @@ function renderDaySummary(){
 function dsPendingLabel(q){
     const d=q.data||{},s=ILBridgeSchema.fields[q.kind]?.[0];
     if(['diary','mood'].includes(s)&&lkLocked('diary'))return 'Личная запись скрыта замком';
-    const own=ilBridgeDescribe(q);if(own)return own+(ILBridgeSchema.permOf(q.kind)==='write'?'':'\nПодтвердите отдельно: «Настройки → ChatGPT · iLife MCP».');
-    const id=d.id, ref=q.kind==='medication_taken'?medById(id):q.kind==='task_done'||q.kind==='work_log'?wkById(id):q.kind==='habit_mark'?exList('habit').find(x=>x.id===id):q.kind==='movie_update'?movies.find(x=>x.id===id):null;
-    const vals=Object.entries(d).filter(([k])=>k!=='id').map(([k,v])=>({text:'Текст',date:'Дата',time:'Время по графику',mood:'Настроение',score:'Оценка',note:'Комментарий',name:'Название',title:'Название',qty:'Количество',doctor:'Врач',clinic:'Клиника',status:'Статус',type:'Тип',year:'Год',rating:'Оценка',store:'Магазин'}[k]||k)+': '+(k==='mood'?(moodByKey(v)?.n||v):v));
-    if(ref)vals.unshift(ref.drug||ref.text||ref.name||ref.title||id,...(q.kind==='medication_taken'?[ref.dose||'']:[]));else if(id)vals.unshift('Карточка: '+id);
-    return vals.filter(Boolean).join('\n');
+    return ilBridgeDescribe(q)+(ILBridgeSchema.permOf(q.kind)==='write'?'':'\nПодтвердите отдельно: «Настройки → ChatGPT · iLife MCP».');
 }
 function dsRenderQueue(){
     if(!$('#ds-pending'))return;
@@ -69,7 +65,7 @@ function dsRenderQueue(){
     const list=active&&ilBridgeState?.enabled?(ilBridgeState.queue||[]):[];
     const pending=list.filter(q=>dsDateOf(q)===dsDay);
     const locked=lkLocked('diary');
-    const eligible=pending.filter(q=>ILBridgeSchema.fields[q.kind]&&ILBridgeSchema.permOf(q.kind)==='write'&&['pending','error','claimed'].includes(q.status)&&!(q.status==='claimed'&&q.until>Date.now())&&!(locked&&['diary','mood'].includes(ILBridgeSchema.fields[q.kind][0])));
+    const eligible=pending.filter(q=>ILBridgeSchema.fields[q.kind]&&!ilBridgeRefusal(q)&&ILBridgeSchema.permOf(q.kind)==='write'&&['pending','error','claimed'].includes(q.status)&&!(q.status==='claimed'&&q.until>Date.now())&&!(locked&&['diary','mood'].includes(ILBridgeSchema.fields[q.kind][0])));
     dsReview=eligible.map(q=>structuredClone(q));
     $('#ds-status').textContent=!active?'Откройте окно подключения в настройках iLife.':!ilBridgeState?'Обновляем список…':!ilBridgeState.enabled?'Доступ ChatGPT выключен.':pending.length?'Проверьте записи перед сохранением. Они ещё не внесены в журнал.':'На этот день нет ожидающих записей.';
     const groups={};list.forEach(q=>{const date=dsDateOf(q);if(date!==dsDay)groups[date]=(groups[date]||0)+1;});
